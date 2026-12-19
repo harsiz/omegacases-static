@@ -4,6 +4,7 @@ import { Link as NextLink } from "@/lib/router"
 import { Package, Store, ArrowRight, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
+import { VERSION } from "@/lib/version";
 
 const RARITIES = [
   { name: "Common",   color: "#9e9e9e" },
@@ -37,6 +38,10 @@ export default function HomePage() {
             className="w-20 h-20 md:w-28 md:h-28 block mx-auto mb-5 drop-shadow-xl"
           />
 
+          <NextLink href="/stats" className="inline-flex items-center gap-1.5 mb-4 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-bold text-primary hover:bg-primary/20">
+            v{VERSION} · Portfolio, item stats and live support <ChevronRight size={12} />
+          </NextLink>
+
           {/* Heading */}
           <h1
             className="text-4xl sm:text-5xl md:text-6xl font-bold mb-4 leading-tight tracking-tight"
@@ -52,6 +57,7 @@ export default function HomePage() {
           >
             OmegaCases is a case-opening website where you try your luck, open
             cases, and trade them between players.
+            Marketplace buys are covered by buyer protection.
           </p>
 
           {/* CTAs */}

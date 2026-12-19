@@ -36,11 +36,17 @@ Sign in with your admin account and open `/admin` (for example `https://your-sit
 | --- | --- |
 | **Items** | See every item. Change its drop chance or price, or disable it so it stops dropping. |
 | **Add Item** | Upload a picture and add a new item to the cases. |
-| **Settings** | Case prices, maximum listing prices, the banner at the top, pause payments. |
+| **Settings** | Buyer protection fee, case prices, maximum listing prices, the banner at the top, pause payments. |
 | **Overview** | Player and money totals, withdrawal requests, the daily free case. |
-| **Players** | Give balance or cases, reset a forgotten password, ban someone. |
+| **Players** | Give money or cases, reset a forgotten password, ban someone. |
 
 The site starts with six example items. Disable them once you have added your own.
+
+**Support chat:** players write to you from the round button in the bottom-right corner. When you are signed in as admin, new
+messages pop open there and you reply in place.
+
+**Buyer protection:** every marketplace purchase costs a little extra (5% to start, rounded up to the next cent). That
+extra goes to the first admin account.
 
 **How players get cases without payments:** everyone can claim a free case every day (change the number in **Overview**),
 and you can hand out balance or cases yourself in **Players**.

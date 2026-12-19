@@ -4,6 +4,8 @@ import { Link as NextLink } from "@/lib/router"
 import { Mail, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { openSupport } from "@/components/support-widget"
+import { VERSION } from "@/lib/version"
 
 export default function Footer() {
   return (
@@ -22,10 +24,10 @@ export default function Footer() {
               <span className="text-sm font-bold">
                 Omega<span className="text-primary">Cases</span>
               </span>
-              {/* v2.0 tag */}
+              {/* version tag */}
               <span className="inline-flex items-center gap-1 bg-primary/15 border border-primary/25 text-primary text-[0.6rem] font-bold rounded-full px-2 py-0.5">
                 <Star size={9} />
-                v2.0.8
+                v{VERSION}
               </span>
             </div>
             <p className="text-xs text-muted-foreground">
@@ -35,6 +37,10 @@ export default function Footer() {
 
           {/* Right — links */}
           <div className="flex items-center gap-3">
+            <NextLink href="/stats" className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+              Stats
+            </NextLink>
+            <Separator orientation="vertical" className="h-3 bg-border/60" />
             <NextLink
               href="/leaderboard"
               className="text-xs text-muted-foreground hover:text-foreground transition-colors"
@@ -49,16 +55,9 @@ export default function Footer() {
               Plus
             </NextLink>
             <Separator orientation="vertical" className="h-3 bg-border/60" />
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 text-xs gap-1.5 border-border/60"
-              asChild
-            >
-              <a href="mailto:juhahzi@atomicmail.io" target="_blank" rel="noopener noreferrer">
-                <Mail size={11} />
-                Support
-              </a>
+            <Button size="sm" variant="outline" className="h-7 text-xs gap-1.5 border-border/60" onClick={openSupport}>
+              <Mail size={11} />
+              Support
             </Button>
           </div>
         </div>

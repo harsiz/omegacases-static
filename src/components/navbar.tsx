@@ -4,7 +4,7 @@ import { api } from "@/lib/api"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { Link as NextLink } from "@/lib/router"
 import { usePathname, useRouter } from "@/lib/router"
-import { Menu, Layers, Search, Crown, LogOut, User, Settings, ShieldCheck, Store, ArrowLeftRight, Trophy, X, MessageSquare, Code2, Swords, ChevronDown, Sparkles, Cpu } from "lucide-react"
+import { Menu, Layers, Search, Crown, LogOut, User, Settings, ShieldCheck, Store, ArrowLeftRight, Trophy, X, MessageSquare, Code2, Swords, ChevronDown, Sparkles, Cpu, Gamepad2, PieChart } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Separator } from "@/components/ui/separator"
@@ -25,6 +25,8 @@ import DepositWithdrawModal from "./deposit-withdraw-modal"
 import NotificationBell from "./notification-bell"
 
 const NAV_LINKS = [
+  { href: "/games",       label: "Games",       icon: Gamepad2 },
+  { href: "/portfolio",   label: "Portfolio",   icon: PieChart },
   { href: "/marketplace", label: "Marketplace", icon: Store },
   { href: "/trade",       label: "Trade",       icon: ArrowLeftRight },
   { href: "/mining",      label: "Mining",      icon: Cpu },
@@ -340,6 +342,7 @@ export default function Navbar() {
                 <NextLink
                   key={href}
                   href={href}
+                  title={label}
                   className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm font-medium transition-colors ${
                     active ? "text-primary" : "text-muted-foreground hover:text-foreground"
                   }`}
@@ -349,7 +352,7 @@ export default function Navbar() {
                   )}
                   <span className="relative flex items-center gap-1.5">
                     <Icon size={14} />
-                    {label}
+                    <span className={active ? "" : "hidden 2xl:inline"}>{label}</span>
                   </span>
                   {badge !== null && (
                     <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] bg-destructive text-white text-[0.55rem] font-bold rounded-full flex items-center justify-center px-0.5 z-10">

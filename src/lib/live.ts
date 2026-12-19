@@ -1,5 +1,6 @@
 // One shared WebSocket for every realtime feature
 import { useEffect, useRef, useState } from "react"
+import { clearCache, setOffline } from "./api"
 
 type Handler = (data: any) => void
 const handlers = new Map<string, Set<Handler>>()
@@ -9,6 +10,8 @@ let socketToken: string | null = null
 let retry: ReturnType<typeof setTimeout> | undefined
 
 function emit(topic: string, data: unknown) {
+  // drop stored data before any handler refetches
+  if (topic !== "online" && topic !== "status") clearCache()
   lastValue.set(topic, data)
   handlers.get(topic)?.forEach((h) => h(data))
 }
@@ -21,12 +24,13 @@ function connect() {
   socketToken = token
   const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`
   socket = new WebSocket(url, token ? ["oc", token] : undefined)
-  socket.onopen = () => emit("status", true)
+  socket.onopen = () => { setOffline(false); emit("status", true) }
   socket.onmessage = (e) => {
     const { topic, data } = JSON.parse(e.data)
     emit(topic, data)
   }
   socket.onclose = () => {
+    setOffline(true)
     emit("status", false)
     retry = setTimeout(connect, 2000 + Math.random() * 3000)
   }

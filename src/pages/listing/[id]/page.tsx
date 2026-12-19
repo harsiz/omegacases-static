@@ -1,5 +1,7 @@
 "use client"
 import { api } from "@/lib/api"
+import { useProtection } from "@/lib/protection"
+import { protectionFee, withProtection } from "../../../../shared/fees"
 
 import { useState, useEffect } from "react"
 import { useParams } from "@/lib/router"
@@ -46,6 +48,8 @@ export default function ListingPage() {
     }
     fetchListing()
   }, [id])
+
+  const percent = useProtection()
 
   const handleBuy = async () => {
     if (!listing || !user) return
@@ -184,6 +188,14 @@ export default function ListingPage() {
               </div>
             </div>
             <div className="flex justify-between">
+              <span className="text-muted-foreground">🛡️ Buyer protection ({percent}%)</span>
+              <span className="font-semibold">${protectionFee(Number(listing.price), percent).toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Total you pay</span>
+              <span className="font-bold">${withProtection(Number(listing.price), percent).toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between">
               <span className="text-muted-foreground">Item RAP</span>
               <span className="font-semibold">${Number(item?.rap || 0).toFixed(2)}</span>
             </div>
@@ -227,12 +239,12 @@ export default function ListingPage() {
                   className="w-full gap-2"
                   size="lg"
                   onClick={handleBuy}
-                  disabled={buying || Number(user?.balance) < listing.price}
+                  disabled={buying || Number(user?.balance) < withProtection(Number(listing.price), percent)}
                 >
                   {buying ? <Loader2 size={14} className="animate-spin" /> : <ShoppingCart size={14} />}
-                  {buying ? "Buying..." : `Buy for $${Number(listing.price).toFixed(2)}`}
+                  {buying ? "Buying..." : `Buy for $${withProtection(Number(listing.price), percent).toFixed(2)}`}
                 </Button>
-                {Number(user?.balance) < listing.price && (
+                {Number(user?.balance) < withProtection(Number(listing.price), percent) && (
                   <p className="text-xs text-destructive text-center">Insufficient balance</p>
                 )}
               </div>

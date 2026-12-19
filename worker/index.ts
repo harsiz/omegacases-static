@@ -1,5 +1,5 @@
 import { authRoutes, userFromToken } from "./auth"
-import { Fail, hub, json, one, router, type Env } from "./lib"
+import { Fail, hub, json, live, one, router, type Env } from "./lib"
 import { mcp } from "./mcp"
 import { account } from "./routes/account"
 import { admin } from "./routes/admin"
@@ -9,13 +9,21 @@ import { market } from "./routes/market"
 import { mining, sweepPools } from "./routes/mining"
 import { payments } from "./routes/money"
 import { social } from "./routes/social"
+import { insights } from "./routes/insights"
+import { support } from "./routes/support"
 
 export { Hub } from "./hub"
 
 const app = router()
 
+// tell open browsers that something changed, so they stop reusing what they loaded earlier
+app.use("/api/*", async (c, next) => {
+  await next()
+  if (c.req.method !== "GET" && c.res.status < 400 && !c.req.path.startsWith("/api/auth/")) live(c, "changed")
+})
+
 app.route("/api/auth", authRoutes)
-for (const routes of [games, market, social, mining, payments, developer, account, admin]) app.route("/api", routes)
+for (const routes of [games, market, social, mining, payments, developer, account, admin, support, insights]) app.route("/api", routes)
 
 // realtime; signed-in browsers pass their token as a WebSocket subprotocol, never in the URL
 app.get("/ws", async (c) => {

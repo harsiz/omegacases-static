@@ -69,6 +69,24 @@ export function Overview() {
   )
 }
 
+/** The fee a buyer pays on top of a marketplace price */
+export function ProtectionSetting() {
+  const [percent, setPercent] = useState("")
+  useEffect(() => { get("/api/admin/settings").then((s) => s && setPercent(String(s.buyer_protection ?? 5))) }, [])
+  const save = async () =>
+    (await send("/api/admin/settings", "POST", { key: "buyer_protection", value: Number(percent) })) && alert("Saved")
+  return (
+    <div className={box}>
+      <h3 className="text-sm font-bold">Buyer protection</h3>
+      <p className="text-xs text-muted-foreground">Percent added to every marketplace purchase. The buyer pays it and it goes to the first admin account. 0 turns it off.</p>
+      <div className="flex gap-2">
+        <Input type="number" min={0} max={50} step="0.5" className="w-28" aria-label="Buyer protection percent" value={percent} onChange={(e) => setPercent(e.target.value)} />
+        <Button onClick={save} disabled={percent === ""}>Save</Button>
+      </div>
+    </div>
+  )
+}
+
 /** "Give money" and "Give cases" share this form; a negative number takes away */
 function GiveDialog({ target, onClose, onDone }: { target: { user: any; kind: "money" | "cases" }; onClose: () => void; onDone: () => void }) {
   const { user, kind } = target

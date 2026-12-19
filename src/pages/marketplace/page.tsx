@@ -1,5 +1,7 @@
 "use client"
 import { api } from "@/lib/api"
+import { useProtection } from "@/lib/protection"
+import { withProtection } from "../../../shared/fees"
 
 import { useState, useEffect, useRef, useCallback } from "react"
 import { Link as NextLink } from "@/lib/router"
@@ -83,6 +85,7 @@ export default function MarketplacePage() {
   const [maxPrice, setMaxPrice] = useState<string>("")
   const [sellerSearch, setSellerSearch] = useState("")
   const [sortBy, setSortBy] = useState("price")
+  const percent = useProtection()
   const [ignoreOwn, setIgnoreOwn] = useState(false)
   const [showSold, setShowSold] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
@@ -482,6 +485,9 @@ export default function MarketplacePage() {
                             <PriceTrend price={Number(listing.price)} rap={Number(item.rap ?? 0)} />
                           )}
                         </div>
+                        {listing.status !== "sold" && (
+                          <p className="text-[0.65rem] text-muted-foreground">🛡️ ${withProtection(Number(listing.price), percent).toFixed(2)} incl. protection</p>
+                        )}
                         <p className="text-xs text-muted-foreground">by {listing.users?.username || "—"}</p>
                       </div>
                     </NextLink>

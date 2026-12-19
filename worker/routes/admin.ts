@@ -4,7 +4,7 @@ import { saveImage } from "./social"
 
 export const admin = router()
 const RARITIES = ["Common", "Uncommon", "Rare", "Legendary", "Omega"]
-const SETTINGS = ["rarity_price_caps", "case_prices", "banner", "payments_paused", "daily_cases"]
+const SETTINGS = ["rarity_price_caps", "case_prices", "banner", "payments_paused", "daily_cases", "buyer_protection"]
 
 // these three values are public (the shop and banner read them)
 admin.get("/admin/settings", async (c) => {
@@ -19,6 +19,7 @@ admin.post("/admin/settings", adminOnly, async (c) => {
     need(Array.isArray(value) && value.every((p) => Number.isInteger(p.qty) && p.qty > 0 && p.price > 0), 400, "Invalid case prices")
   }
   if (key === "daily_cases") need(Number.isInteger(value) && value >= 0 && value <= 1000, 400, "Daily cases must be 0-1000")
+  if (key === "buyer_protection") need(typeof value === "number" && value >= 0 && value <= 50, 400, "Buyer protection must be 0-50%")
   await setSetting(c.env.DB, key, value).run()
   return json({ success: true })
 })

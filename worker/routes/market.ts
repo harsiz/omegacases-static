@@ -1,4 +1,5 @@
 // Items, inventory, marketplace listings, sales, trades, search, leaderboard, users
+import { DEFAULT_PROTECTION, protectionFee } from "../../shared/fees"
 import { auth, userFromToken, bearer } from "../auth"
 import { all, attach, body, json, live, money, need, notify, one, q, router, run, setting, PUBLIC_USER, type C } from "../lib"
 
@@ -29,8 +30,8 @@ market.get("/inventory/:userId", async (c) => {
   const page = Math.max(0, Number(c.req.query("page")) || 0)
   const userId = c.req.param("userId")
   const rows = await all(c.env.DB, "SELECT * FROM inventory WHERE user_id = ? ORDER BY obtained_at DESC LIMIT 1000 OFFSET ?", userId, page * 1000)
-  const count = await one(c.env.DB, "SELECT COUNT(*) AS n FROM inventory WHERE user_id = ?", userId)
-  return json({ items: await attach(c.env.DB, rows, "items", "item_id", "items", "*"), total: count.n, page, pageSize: 1000 })
+  const count = await one(c.env.DB, "SELECT COUNT(*) AS n, ROUND(COALESCE(SUM(i.rap), 0), 2) AS rap FROM inventory v JOIN items i ON i.id = v.item_id WHERE v.user_id = ?", userId)
+  return json({ items: await attach(c.env.DB, rows, "items", "item_id", "items", "*"), total: count.n, rap: count.rap, page, pageSize: 1000 })
 })
 
 market.get("/items/:name", async (c) => {
@@ -103,20 +104,25 @@ export async function buyListing(c: C, buyerId: string, listingId: string) {
   need(listing, 404, "Listing not found or already sold")
   need(listing.seller_id !== buyerId, 400, "Cannot buy your own listing")
   const buyer = await one(db, "SELECT balance FROM users WHERE id = ?", buyerId)
-  need(buyer && buyer.balance >= listing.price, 402, "Insufficient balance")
+  // buyer protection is paid on top of the price and goes to the site owner
+  const owner = await one(db, "SELECT id FROM users WHERE admin = 1 AND banned = 0 ORDER BY created_at LIMIT 1")
+  const fee = owner ? protectionFee(listing.price, await setting(db, "buyer_protection", DEFAULT_PROTECTION)) : 0
+  const total = Math.round((listing.price + fee) * 100) / 100
+  need(buyer && buyer.balance >= total, 402, "Insufficient balance")
 
   await db.batch([
     q(db, "UPDATE listings SET status = 'sold' WHERE id = ?", listing.id),
-    q(db, "UPDATE users SET balance = ROUND(balance - ?, 2) WHERE id = ?", listing.price, buyerId),
+    q(db, "UPDATE users SET balance = ROUND(balance - ?, 2) WHERE id = ?", total, buyerId),
+    ...(fee ? [q(db, "UPDATE users SET balance = ROUND(balance + ?, 2) WHERE id = ?", fee, owner.id)] : []),
     q(db, "UPDATE users SET balance = ROUND(balance + ?, 2) WHERE id = ?", listing.price, listing.seller_id),
     // the NOT NULL on user_id aborts the sale if the seller no longer owns the item
     q(db, "UPDATE inventory SET user_id = CASE WHEN user_id = ?1 THEN ?2 END WHERE id = ?3", listing.seller_id, buyerId, listing.inventory_id),
-    q(db, "INSERT INTO sales (item_id, seller_id, buyer_id, price) VALUES (?, ?, ?, ?)", listing.item_id, listing.seller_id, buyerId, listing.price),
+    q(db, "INSERT INTO sales (item_id, seller_id, buyer_id, price, fee) VALUES (?, ?, ?, ?, ?)", listing.item_id, listing.seller_id, buyerId, listing.price, fee),
     q(db, "UPDATE items SET (rap, market_price) = (SELECT ROUND(AVG(price), 2), ROUND(AVG(price), 2) FROM sales WHERE item_id = ?1) WHERE id = ?1", listing.item_id),
     notify(db, listing.seller_id, "item_sold", "Item Sold", `Your listing sold for $${listing.price.toFixed(2)}.`, `/item/${encodeURIComponent(listing.item_name)}`),
   ])
   live(c, "notify", {}, listing.seller_id)
-  return { item_name: listing.item_name, price: listing.price, new_balance: Math.round((buyer.balance - listing.price) * 100) / 100 }
+  return { item_name: listing.item_name, price: listing.price, fee, new_balance: Math.round((buyer.balance - total) * 100) / 100 }
 }
 
 market.post("/listings/:id", auth, async (c) => {
@@ -278,7 +284,7 @@ market.get("/leaderboard", async (c) => {
   if (!leaderboardCache || Date.now() - leaderboardCache.at > 60_000) {
     const data = await all(c.env.DB,
       `SELECT u.id, u.username, u.profile_picture, u.plus, COUNT(inv.id) AS itemCount,
-        ROUND(COALESCE(SUM(CASE WHEN i.rarity IN ('Legendary','Omega') THEN i.rap END), 0), 2) AS rap
+        ROUND(COALESCE(SUM(i.rap), 0), 2) AS rap
        FROM users u LEFT JOIN inventory inv ON inv.user_id = u.id LEFT JOIN items i ON i.id = inv.item_id
        GROUP BY u.id ORDER BY rap DESC, itemCount DESC LIMIT 10`)
     leaderboardCache = { at: Date.now(), data }

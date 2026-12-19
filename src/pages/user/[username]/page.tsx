@@ -15,7 +15,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAuth } from "@/lib/auth-context"
 import type { InventoryItem, Rarity } from "@/lib/types"
-import { RARITY_COLORS, VALUE_RARITIES } from "@/lib/types"
+import { RARITY_COLORS } from "@/lib/types"
 import { Link as NextLink } from "@/lib/router"
 import PlusBadge from "@/components/plus-badge"
 
@@ -40,6 +40,7 @@ export default function UserPage() {
   const [profile, setProfile] = useState<any>(null)
   const [inventory, setInventory] = useState<InventoryItem[]>([])
   const [totalItems, setTotalItems] = useState(0)
+  const [rapValue, setRapValue] = useState(0)
   const [page, setPage] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -63,14 +64,12 @@ export default function UserPage() {
       const invData = await invRes.json()
       setInventory(Array.isArray(invData.items) ? invData.items : [])
       setTotalItems(invData.total ?? 0)
+      setRapValue(Number(invData.rap ?? 0))
       setLoading(false)
     }
     load()
   }, [username, page])
 
-  const rapValue = inventory
-    .filter((inv) => VALUE_RARITIES.includes(inv.items?.rarity as Rarity))
-    .reduce((sum, inv) => sum + Number(inv.items?.rap || 0), 0)
   const isMe = me?.username === username
 
   const bundledItems = useMemo<BundledItem[]>(() => {

@@ -7,6 +7,7 @@ import LiveRollsFeed from "@/components/live-rolls-feed"
 import DiscountBanner from "@/components/discount-banner"
 import FooterWrapper from "@/components/footer-wrapper"
 import PullToRefresh from "@/components/pull-to-refresh"
+import SupportWidget from "@/components/support-widget"
 import DocsLayout from "@/pages/developer/docs/layout"
 
 // every page is its own chunk, so the first load only downloads what it shows
@@ -23,6 +24,9 @@ const routes: [string, React.ComponentType][] = [
   ["/item/:name", page(() => import("@/pages/item/[name]/page"))],
   ["/leaderboard", page(() => import("@/pages/leaderboard/page"))],
   ["/listing/:id", page(() => import("@/pages/listing/[id]/page"))],
+  ["/games", page(() => import("@/pages/games/page"))],
+  ["/portfolio", page(() => import("@/pages/portfolio/page"))],
+  ["/stats", page(() => import("@/pages/stats/page"))],
   ["/login", page(() => import("@/pages/login/page"))],
   ["/marketplace", page(() => import("@/pages/marketplace/page"))],
   ["/mine", page(() => import("@/pages/mine/page"))],
@@ -64,6 +68,7 @@ export default function App() {
           </div>
           <FooterWrapper />
         </div>
+        <SupportWidget />
       </AppProvider>
       <PullToRefresh />
     </ThemeProvider>

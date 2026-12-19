@@ -1,6 +1,6 @@
 "use client"
 import { api } from "@/lib/api"
-import { Overview, Players, ItemControls } from "@/components/admin-dashboard"
+import { Overview, Players, ItemControls, ProtectionSetting } from "@/components/admin-dashboard"
 import { shrinkImage } from "@/lib/api"
 
 import { useEffect, useState, useRef } from "react"
@@ -408,6 +408,8 @@ export default function AdminPage() {
       {/* Settings tab */}
       {tab === 2 && (
         <div className="max-w-md flex flex-col gap-6">
+          <ProtectionSetting />
+
           {/* Payments toggle */}
           <div
             className="rounded-xl border p-4"

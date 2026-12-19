@@ -89,6 +89,8 @@ try {
   // solo mine one block for real
   const chain = await call("GET", "/api/mining")
   for (let nonce = 0; ; nonce++) {
+    // let idle connections close properly while we hash
+    if (nonce % 20000 === 19999) await new Promise((r) => setImmediate(r))
     const hash = createHash("sha256").update(`${chain.previous_hash}${b.user.id.replace(/-/g, "")}${nonce}`).digest("hex")
     if (hash < chain.target) {
       await call("POST", "/api/mining", { miner_id: b.user.id, nonce, hash })
@@ -105,6 +107,59 @@ try {
   }
   await call("GET", "/api/developer/apps", null, B)
   await call("POST", "/api/payments/withdraw", { amount: 3, crypto: "BTC", wallet_address: "abc" }, A2)
+  // buyer protection: the buyer pays it on top, the site owner receives it
+  await call("POST", "/api/admin/settings", { key: "buyer_protection", value: 99 }, A2, 400)
+  await call("POST", "/api/admin/settings", { key: "buyer_protection", value: 10 }, A2)
+  const balance = async (id) => (await call("GET", `/api/users?id=${id}`)).balance
+  await call("POST", "/api/cases/open", {}, B)
+  const [fresh] = (await call("GET", `/api/inventory/${b.user.id}`)).items
+  const cap = fresh.items.rarity === "Common" ? 0.04 : 0.1
+  const offer = await call("POST", "/api/listings", { inventory_id: fresh.id, price: cap }, B)
+  const [aliceBefore, bobBefore] = [await balance(a.user.id), await balance(b.user.id)]
+  const bought = await call("POST", `/api/listings/${offer.id}`, {}, A2)
+  assert.ok(bought.success)
+  const fee = 0.01
+  assert.equal(await balance(b.user.id), Math.round((bobBefore + cap) * 100) / 100)
+  // alice is both buyer and owner here, so the fee comes straight back to her
+  assert.equal(await balance(a.user.id), Math.round((aliceBefore - cap) * 100) / 100, `fee ${fee} nets to zero`)
+
+  // a third player shows the fee actually leaving the buyer
+  const carol = await call("POST", "/api/auth/register", { username: "carol", password: "hunter22" })
+  const C3 = carol.session_token
+  await call("POST", "/api/admin/grant", { username: "carol", balance: 1 }, A2)
+  const [again] = (await call("GET", `/api/inventory/${a.user.id}`)).items.filter((i) => i.id === fresh.id)
+  const resale = await call("POST", "/api/listings", { inventory_id: again.id, price: cap }, A2)
+  const ownerBefore = await balance(a.user.id)
+  await call("POST", `/api/listings/${resale.id}`, {}, C3)
+  assert.equal(await balance(carol.user.id), Math.round((1 - cap - fee) * 100) / 100)
+  assert.equal(await balance(a.user.id), Math.round((ownerBefore + cap + fee) * 100) / 100)
+
+  // RAP counts every rarity, on the profile and the leaderboard
+  const mine = await call("GET", `/api/inventory/${carol.user.id}`)
+  assert.ok(mine.rap > 0 && mine.rap === mine.items[0].items.rap)
+
+  // portfolio share and site stats
+  const [holding] = await call("GET", "/api/portfolio", null, C3)
+  assert.ok(holding.owned === 1 && holding.circulation >= 1)
+  await call("GET", "/api/portfolio", null, null, 401)
+  const stats = await call("GET", "/api/stats")
+  assert.ok(stats.totals.sales >= 3 && stats.items.reduce((n, i) => n + i.circulation, 0) === stats.totals.items_in_circulation)
+
+  // support chat: private threads, admins answer
+  await call("POST", "/api/support", { content: "" }, C3, 400)
+  await call("POST", "/api/support", { content: "help" }, C3)
+  assert.equal((await call("GET", "/api/support/unread", null, A2)).thread, carol.user.id)
+  await call("GET", "/api/support/threads", null, C3, 403)
+  await call("GET", `/api/support/threads/${carol.user.id}`, null, B, 403)
+  await call("POST", `/api/support/threads/${carol.user.id}`, { content: "spoof" }, B, 403)
+  assert.equal((await call("GET", "/api/support", null, B)).length, 0)
+  assert.equal((await call("GET", "/api/support/threads", null, A2))[0].unread, 1)
+  assert.equal((await call("GET", `/api/support/threads/${carol.user.id}`, null, A2))[0].content, "help")
+  assert.equal((await call("GET", "/api/support/unread", null, A2)).unread, 0)
+  await call("POST", `/api/support/threads/${carol.user.id}`, { content: "on it" }, A2)
+  assert.equal((await call("GET", "/api/support/unread", null, C3)).unread, 1)
+  assert.equal((await call("GET", "/api/support", null, C3)).length, 2)
+
   // daily case, once only
   assert.equal((await call("POST", "/api/daily", {}, B)).cases, 1)
   await call("POST", "/api/daily", {}, B, 429)
@@ -126,7 +181,7 @@ try {
   assert.ok((await rpc("tools/call", { name: "open_case", arguments: {} }, read)).error)
 
   // admin tools
-  assert.equal((await call("GET", "/api/admin/stats", null, A2)).players, 2)
+  assert.equal((await call("GET", "/api/admin/stats", null, A2)).players, 3)
   await call("GET", "/api/admin/stats", null, B, 403)
   const [pending] = await call("GET", "/api/admin/withdrawals", null, A2)
   await call("POST", `/api/admin/withdrawals/${pending.id}`, { status: "rejected" }, A2)
