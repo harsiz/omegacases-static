@@ -152,7 +152,7 @@ export default function BattleRoomPage() {
   const [spinningRound, setSpinningRound] = useState<number | null>(null)
   const [revealedRounds, setRevealedRounds] = useState<Set<number>>(new Set())
   const doneCountRef = useRef(0)
-  const totalRoundsRef = useRef(0)
+  const roundsRef = useRef<number[]>([])
   const animStartedRef = useRef(false)
 
   const [copied, setCopied] = useState(false)
@@ -198,11 +198,11 @@ export default function BattleRoomPage() {
 
     const playerIds = getPlayerIds(battle)
     const rounds = buildRounds(battle.rolls, playerIds)
-    totalRoundsRef.current = rounds.length
+    roundsRef.current = rounds.map((r) => r.round)
 
     if (rounds.length === 0) { setPageStatus("done"); return }
     doneCountRef.current = 0
-    setSpinningRound(0)
+    setSpinningRound(rounds[0].round)
   }, [pageStatus, battle])
 
   // Spinner complete handler
@@ -225,8 +225,8 @@ export default function BattleRoomPage() {
     }
 
     setTimeout(() => {
-      const next = round + 1
-      if (next < totalRoundsRef.current) {
+      const next = roundsRef.current.find((r) => r > round)
+      if (next !== undefined) {
         setSpinningRound(next)
       } else {
         setSpinningRound(null)

@@ -130,3 +130,20 @@ admin.patch("/admin/items/:id", adminOnly, async (c) => {
   need(item, 404, "Item not found")
   return json(item)
 })
+
+/** What deleting an item would take away, shown before the admin confirms */
+admin.get("/admin/items/:id/usage", adminOnly, async (c) => json(await one(c.env.DB,
+  "SELECT COUNT(*) AS copies, COUNT(DISTINCT user_id) AS owners FROM inventory WHERE item_id = ?", c.req.param("id"))))
+
+/** Permanent: the foreign keys also remove every copy, listing, sale and roll of the item */
+admin.delete("/admin/items/:id", adminOnly, async (c) => {
+  const db = c.env.DB, id = c.req.param("id")
+  need(await one(db, "SELECT 1 FROM items WHERE id = ?", id), 404, "Item not found")
+  await db.batch([
+    // a pending trade must not survive with one of its items missing
+    q(db, `UPDATE trades SET status = 'cancelled' WHERE status = 'pending' AND id IN
+           (SELECT t.trade_id FROM trade_items t JOIN inventory i ON i.id = t.inventory_id WHERE i.item_id = ?)`, id),
+    q(db, "DELETE FROM items WHERE id = ?", id),
+  ])
+  return json({ success: true })
+})

@@ -131,6 +131,17 @@ try {
   const [pending] = await call("GET", "/api/admin/withdrawals", null, A2)
   await call("POST", `/api/admin/withdrawals/${pending.id}`, { status: "rejected" }, A2)
   await call("POST", `/api/admin/withdrawals/${pending.id}`, { status: "rejected" }, A2, 404)
+  // deleting an item takes owned copies with it and cancels trades that included it
+  const [owned] = (await call("GET", `/api/inventory/${b.user.id}`, null, B)).items
+  await call("POST", "/api/trades", { receiver_id: a.user.id, sender_items: [owned.id] }, B)
+  assert.ok((await call("GET", `/api/admin/items/${owned.item_id}/usage`, null, A2)).copies > 0)
+  await call("DELETE", `/api/admin/items/${owned.item_id}`, null, B, 403)
+  await call("DELETE", `/api/admin/items/${owned.item_id}`, null, A2)
+  await call("DELETE", `/api/admin/items/${owned.item_id}`, null, A2, 404)
+  assert.ok((await call("GET", `/api/inventory/${b.user.id}`, null, B)).items.every((i) => i.item_id !== owned.item_id))
+  const { sent } = await call("GET", "/api/trades", null, B)
+  assert.ok(sent.length && sent.every((t) => t.status === "cancelled"))
+
   await call("PATCH", `/api/admin/users/${b.user.id}`, { banned: true }, A2)
   await call("GET", "/api/daily", null, B, 401)
   await call("GET", "/api/daily", null, write, 401)

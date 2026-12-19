@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { api } from "@/lib/api"
 
 const send = async (url: string, method: string, body: unknown) => {
@@ -68,17 +69,58 @@ export function Overview() {
   )
 }
 
+/** "Give money" and "Give cases" share this form; a negative number takes away */
+function GiveDialog({ target, onClose, onDone }: { target: { user: any; kind: "money" | "cases" }; onClose: () => void; onDone: () => void }) {
+  const { user, kind } = target
+  const money = kind === "money"
+  const [amount, setAmount] = useState("")
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError("")
+    const res = await api("/api/admin/grant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: user.username, [money ? "balance" : "cases"]: Number(amount) }),
+    })
+    if (res.ok) return onDone()
+    setError((await res.json()).error)
+    setBusy(false)
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Give {money ? "money" : "cases"} to {user.username}</DialogTitle>
+          <DialogDescription>
+            They have {money ? `$${user.balance.toFixed(2)}` : `${user.cases_remaining} cases`}. A negative number takes away.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="flex flex-col gap-3">
+          <Input autoFocus required type="number" step={money ? "0.01" : "1"} value={amount}
+            placeholder={money ? "Amount in USD" : "Number of cases"} onChange={(e) => setAmount(e.target.value)} />
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={busy || !Number(amount)}>{money ? "Give money" : "Give cases"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function Players() {
+  const [give, setGive] = useState<{ user: any; kind: "money" | "cases" } | null>(null)
   const [query, setQuery] = useState("")
   const [users, setUsers] = useState<any[]>([])
   const load = () => get(`/api/admin/users?query=${encodeURIComponent(query)}`).then((d) => d && setUsers(d))
   useEffect(() => { load() }, [query])
 
-  const grant = async (username: string) => {
-    const balance = Number(prompt(`Balance to add to ${username} (negative removes)`, "0"))
-    const cases = Number(prompt(`Cases to add to ${username}`, "0"))
-    if ((balance || cases) && (await send("/api/admin/grant", "POST", { username, balance, cases }))) load()
-  }
   const ban = async (u: any) => {
     if (confirm(`${u.banned ? "Unban" : "Ban"} ${u.username}?`) && (await send(`/api/admin/users/${u.id}`, "PATCH", { banned: !u.banned }))) load()
   }
@@ -96,13 +138,15 @@ export function Players() {
             <b>{u.username}</b> ${u.balance.toFixed(2)} · {u.cases_remaining} cases
             {u.admin && " · admin"}{u.banned && " · banned"}
           </span>
-          <span className="flex gap-2">
-            <Button size="sm" onClick={() => grant(u.username)}>Give</Button>
+          <span className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setGive({ user: u, kind: "money" })}>Give money</Button>
+            <Button size="sm" onClick={() => setGive({ user: u, kind: "cases" })}>Give cases</Button>
             <Button size="sm" variant="outline" onClick={() => reset(u)}>Reset password</Button>
             {!u.admin && <Button size="sm" variant="outline" onClick={() => ban(u)}>{u.banned ? "Unban" : "Ban"}</Button>}
           </span>
         </div>
       ))}
+      {give && <GiveDialog target={give} onClose={() => setGive(null)} onDone={() => { setGive(null); load() }} />}
     </div>
   )
 }
@@ -113,6 +157,15 @@ export function ItemControls({ item, onChange }: { item: any; onChange: () => vo
     const value = prompt(`${label} for ${item.name}`, String(item[field]))
     if (value !== null && (await send(`/api/admin/items/${item.id}`, "PATCH", { [field]: value }))) onChange()
   }
+  const [doomed, setDoomed] = useState<{ copies: number; owners: number } | null>(null)
+  const askDelete = async () => {
+    const usage = await get(`/api/admin/items/${item.id}/usage`)
+    if (usage) setDoomed(usage)
+  }
+  const remove = async () => {
+    if (await send(`/api/admin/items/${item.id}`, "DELETE", {})) onChange()
+    setDoomed(null)
+  }
   return (
     <div className="flex flex-wrap gap-2 mt-1 text-[0.65rem] underline text-muted-foreground">
       <button onClick={() => edit("likelihood", "Drop weight")}>chance</button>
@@ -120,6 +173,27 @@ export function ItemControls({ item, onChange }: { item: any; onChange: () => vo
       <button onClick={async () => (await send(`/api/admin/items/${item.id}`, "PATCH", { limited_time: !item.limited_time })) && onChange()}>
         {item.limited_time ? "enable" : "disable"}
       </button>
+      <button className="text-destructive" onClick={askDelete}>delete</button>
+      {doomed && (
+        <Dialog open onOpenChange={(open) => !open && setDoomed(null)}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Delete {item.name}?</DialogTitle>
+              <DialogDescription>
+                {doomed.copies
+                  ? `This removes ${doomed.copies} owned copies from ${doomed.owners} player(s), with no refund. `
+                  : "Nobody owns this item. "}
+                Its listings, sales history and rolls go too, and pending trades with it are cancelled. This cannot be undone.
+                To only stop it dropping, use disable instead.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDoomed(null)}>Cancel</Button>
+              <Button variant="destructive" onClick={remove}>Delete item</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }
