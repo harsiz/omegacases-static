@@ -15,6 +15,9 @@ export type User = {
   id: string; username: string; password: string; profile_picture: string | null
   balance: number; zites_balance: number; admin: number; plus: number
   cases: number; cases_remaining: number; session_token: string | null; created_at: string
+  banned: number; last_daily: string | null
+  /** set when the request used an API key */
+  via_key?: boolean; can_write?: boolean
 }
 
 export type AppEnv = { Bindings: Env; Variables: { user: User } }
@@ -32,7 +35,7 @@ export function need(cond: unknown, status: Fail["status"], message: string): as
 }
 
 // SQLite stores booleans as 0/1, the UI expects real booleans
-const BOOLS = new Set(["admin", "plus", "limited_time", "exclusive", "read", "ok_flag"])
+const BOOLS = new Set(["admin", "plus", "limited_time", "exclusive", "read", "banned", "can_write"])
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}) {
   const body = JSON.stringify(data, (k, v) => (BOOLS.has(k) && typeof v === "number" ? !!v : v))
   return new Response(body, { status, headers: { "Content-Type": "application/json", ...headers } })
@@ -68,7 +71,7 @@ export async function attach(db: D1Database, rows: any[], as: string, fk: string
 export const PUBLIC_USER = "id, username, profile_picture, plus"
 
 export function safeUser(u: User) {
-  const { password: _p, session_token: _s, ...rest } = u
+  const { password: _p, session_token: _s, via_key: _k, can_write: _w, ...rest } = u
   return rest
 }
 

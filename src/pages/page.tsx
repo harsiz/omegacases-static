@@ -2,7 +2,6 @@
 
 import { Link as NextLink } from "@/lib/router"
 import { Package, Store, ArrowRight, ChevronRight } from "lucide-react";
-import { motion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
 
@@ -15,7 +14,6 @@ const RARITIES = [
 ];
 
 // Shared spring used everywhere — snappy, Emil-style
-const spring = { type: "spring", stiffness: 300, damping: 30 } as const;
 
 export default function HomePage() {
   const { user } = useAuth();
@@ -31,46 +29,34 @@ export default function HomePage() {
           <div className="absolute bottom-0 right-1/4 w-[300px] h-[300px] rounded-full bg-rose-500/8 blur-[100px]" />
         </div>
 
-        <div className="relative max-w-3xl mx-auto">
+        <div className="relative max-w-3xl mx-auto animate-in fade-in slide-in-from-bottom-3 duration-500">
           {/* Logo — centered + spring entrance */}
-          <motion.img
+          <img
             src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/omegacrate_logo-tJzRwAfwpZAQEkJOSjQGI93l5hRU06.png"
             alt="OmegaCases"
             className="w-20 h-20 md:w-28 md:h-28 block mx-auto mb-5 drop-shadow-xl"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ ...spring, delay: 0 }}
           />
 
           {/* Heading */}
-          <motion.h1
+          <h1
             className="text-4xl sm:text-5xl md:text-6xl font-bold mb-4 leading-tight tracking-tight"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ ...spring, delay: 0.08 }}
           >
             OmegaCases.
             <br />
             <span className="text-primary">Trade. Profit. Repeat.</span>
-          </motion.h1>
+          </h1>
 
           {/* Subtext */}
-          <motion.p
+          <p
             className="text-base md:text-lg text-muted-foreground mb-8 max-w-xl mx-auto leading-relaxed"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ ...spring, delay: 0.14 }}
           >
             OmegaCases is a case-opening website where you try your luck, open
             cases, and trade them between players.
-          </motion.p>
+          </p>
 
           {/* CTAs */}
-          <motion.div
+          <div
             className="flex flex-col sm:flex-row gap-3 justify-center"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ ...spring, delay: 0.2 }}
           >
             {user ? (
               <>
@@ -91,14 +77,11 @@ export default function HomePage() {
                 </Button>
               </>
             )}
-          </motion.div>
+          </div>
 
           {/* Crypto logos + instant payouts */}
-          <motion.div
+          <div
             className="mt-6 flex items-center justify-center gap-3 flex-wrap"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.4, delay: 0.32 }}
           >
             <span className="text-xs text-muted-foreground/70 font-medium">Supports:</span>
             {[
@@ -117,7 +100,7 @@ export default function HomePage() {
             ))}
             <span className="text-muted-foreground/50 text-xs">·</span>
             <span className="text-xs text-muted-foreground/70 font-medium">Instant payouts</span>
-          </motion.div>
+          </div>
         </div>
       </section>
 
@@ -125,16 +108,13 @@ export default function HomePage() {
       <div className="border-y border-border/40 py-3 overflow-x-auto">
         <div className="flex items-center justify-center gap-3 min-w-max px-4">
           {RARITIES.map((r, i) => (
-            <motion.div
+            <div
               key={r.name}
               className="flex items-center gap-1.5"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...spring, delay: 0.36 + i * 0.05 }}
             >
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r.color }} />
               <span className="text-xs font-semibold text-muted-foreground">{r.name}</span>
-            </motion.div>
+            </div>
           ))}
           <span className="text-muted-foreground/30 text-xs mx-1">|</span>
           <span className="text-xs text-muted-foreground/70 font-medium">

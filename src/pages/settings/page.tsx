@@ -1,4 +1,5 @@
 "use client"
+import AccountTools from "@/components/account-tools"
 import { api } from "@/lib/api"
 import { shrinkImage } from "@/lib/api"
 
@@ -188,6 +189,7 @@ export default function SettingsPage() {
             {saving && <Loader2 size={16} className="animate-spin" />}
             {saving ? "Saving..." : "Save Changes"}
           </Button>
+          <AccountTools />
         </div>
       </div>
     </div>

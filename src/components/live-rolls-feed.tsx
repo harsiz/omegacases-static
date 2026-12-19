@@ -2,7 +2,6 @@
 import { api } from "@/lib/api"
 
 import { useEffect, useRef, useState } from "react"
-import { motion, AnimatePresence } from "motion/react"
 import { useLive } from "@/lib/live"
 
 const RARITY_COLORS: Record<string, string> = {
@@ -91,18 +90,12 @@ export default function LiveRollsFeed() {
           {rolls.length === 0 && (
             <p className="text-[0.7rem] text-muted-foreground p-4 text-center">No rolls yet — open some cases!</p>
           )}
-          <AnimatePresence initial={false}>
             {rolls.map((roll) => {
               const color = RARITY_COLORS[roll.rarity] ?? "#9e9e9e"
               return (
-                <motion.div
+                <div
                   key={roll.id}
-                  layout
-                  initial={{ opacity: 0, x: 16 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -16 }}
-                  transition={{ type: "spring", stiffness: 350, damping: 35 }}
-                  className="flex items-center gap-2 px-3 py-1.5 border-b border-border hover:bg-accent transition-colors"
+                  className="flex items-center gap-2 px-3 py-1.5 border-b border-border hover:bg-accent transition-colors animate-in fade-in slide-in-from-right-4"
                   style={{ backgroundColor: color + "0a" }}
                 >
                   <img
@@ -132,10 +125,9 @@ export default function LiveRollsFeed() {
                       ${Number(roll.rap).toFixed(0)}
                     </span>
                   )}
-                </motion.div>
+                </div>
               )
             })}
-          </AnimatePresence>
         </div>
       </div>
 

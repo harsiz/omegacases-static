@@ -153,7 +153,6 @@ export default function BattleRoomPage() {
   const [revealedRounds, setRevealedRounds] = useState<Set<number>>(new Set())
   const doneCountRef = useRef(0)
   const totalRoundsRef = useRef(0)
-  const spinnerCountRef = useRef(2) // 2, 3, or 4 depending on max_players
   const animStartedRef = useRef(false)
 
   const [copied, setCopied] = useState(false)
@@ -200,7 +199,6 @@ export default function BattleRoomPage() {
     const playerIds = getPlayerIds(battle)
     const rounds = buildRounds(battle.rolls, playerIds)
     totalRoundsRef.current = rounds.length
-    spinnerCountRef.current = playerIds.length
 
     if (rounds.length === 0) { setPageStatus("done"); return }
     doneCountRef.current = 0
@@ -210,7 +208,8 @@ export default function BattleRoomPage() {
   // Spinner complete handler
   const handleSpinComplete = useCallback((round: number) => {
     doneCountRef.current += 1
-    if (doneCountRef.current < spinnerCountRef.current) return
+    const spinners = battleRef.current?.rolls.filter((r) => r.round === round).length ?? 1
+    if (doneCountRef.current < spinners) return
 
     doneCountRef.current = 0
     setRevealedRounds((prev) => new Set([...prev, round]))
@@ -317,7 +316,7 @@ export default function BattleRoomPage() {
 
   // ── Waiting ──
   if (pageStatus === "waiting") {
-    const joinedCount = [battle.creator_id, battle.joiner_id, battle.joiner2_id].filter(Boolean).length
+    const joinedCount = [battle.creator_id, battle.joiner_id, battle.joiner2_id, battle.joiner3_id].filter(Boolean).length
     const neededCount = battle.max_players ?? 2
 
     return (
@@ -411,6 +410,8 @@ export default function BattleRoomPage() {
     ])
   )
 
+  // only show items this battle can actually drop
+  const spinPool = allItems.filter((i: any) => !i.limited_time && (!battle.exclusive || i.rarity === "Legendary" || i.rarity === "Omega"))
   const winner = players.find((p) => p?.id === battle.winner_id) ?? null
   const colClass = isFourWay ? "grid-cols-4" : isThreeWay ? "grid-cols-3" : "grid-cols-2"
 
@@ -424,9 +425,9 @@ export default function BattleRoomPage() {
           const roll = byPlayer[pid]
           return (
             <div key={pid} className="flex justify-center">
-              {isSpinning && roll && allItems.length > 0 ? (
+              {isSpinning && roll && spinPool.length > 0 ? (
                 <BattleSpinner
-                  items={allItems}
+                  items={spinPool}
                   targetItem={roll.items as SpinItem}
                   spinning={true}
                   muted={muted}

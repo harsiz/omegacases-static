@@ -1,7 +1,8 @@
 "use client"
 import { api } from "@/lib/api"
+import DailyCase from "@/components/daily-case"
 
-import { useRef, useState, useEffect, useCallback } from "react"
+import { useRef, useState, useMemo, useEffect, useCallback } from "react"
 import { Link as NextLink } from "@/lib/router"
 import { Lock, Package, ShoppingCart, Zap, Loader2, Crown, ShieldCheck, ExternalLink } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -81,6 +82,7 @@ export default function OpenPage() {
     })
   }, [])
 
+  const spinPool = useMemo(() => items.filter((i) => !i.limited_time), [items])
   const selectedPrice = casePrices.find((p) => p.qty === selectedQty) ?? casePrices[0]
   const casesRemaining = user?.cases_remaining ?? 0
 
@@ -173,6 +175,7 @@ export default function OpenPage() {
       <Confetti active={confettiActive} />
 
       <h1 className="text-3xl font-extrabold text-center mb-6">Open Cases</h1>
+      {user && <DailyCase />}
 
       {!user && (
         <div className="flex flex-col items-center py-16 gap-4 text-center">
@@ -207,7 +210,7 @@ export default function OpenPage() {
           {(spinning || showResult) && targetItem && (
             <div className="mb-6">
               <CaseSpinner
-                items={items}
+                items={spinPool}
                 targetItem={targetItem}
                 spinning={spinning}
                 onComplete={handleSpinComplete}

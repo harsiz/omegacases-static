@@ -44,6 +44,8 @@ export default function CaseSpinner({ items, targetItem, onComplete, spinning, s
   const totalItem = itemW + itemGap
   const maxWidth = isMobile ? MAX_SPINNER_WIDTH_MOBILE : MAX_SPINNER_WIDTH
 
+  const mutedRef = useRef(muted)
+  mutedRef.current = muted
   const containerRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const animFrameRef = useRef<number>(0)
@@ -86,7 +88,7 @@ export default function CaseSpinner({ items, targetItem, onComplete, spinning, s
         const currentIndex = Math.floor(offset / totalItem)
         if (currentIndex !== lastTickIndexRef.current && t < 0.95) {
           lastTickIndexRef.current = currentIndex
-          if (!muted) playTick()
+          if (!mutedRef.current) playTick()
         }
 
         if (t < 1) {
@@ -106,7 +108,7 @@ export default function CaseSpinner({ items, targetItem, onComplete, spinning, s
       cancelAnimationFrame(raf)
       cancelAnimationFrame(animFrameRef.current)
     }
-  }, [spinning, targetItem, items, onComplete, speed, totalItem, itemW, stripLength, targetPos, maxWidth, muted])
+  }, [spinning, targetItem, items, onComplete, speed, totalItem, itemW, stripLength, targetPos, maxWidth])
 
   return (
     <div

@@ -50,6 +50,23 @@ export class Hub extends DurableObject<Env> {
   webSocketClose(ws: WebSocket) { this.presence(ws) }
   webSocketError(ws: WebSocket) { this.presence(ws) }
 
+  private hits = new Map<string, number[]>()
+
+  /** Sliding-window rate limit, kept in memory */
+  allow(key: string, max: number, windowMs: number) {
+    const now = Date.now()
+    const recent = (this.hits.get(key) ?? []).filter((t) => now - t < windowMs)
+    if (recent.length >= max) return false
+    this.hits.set(key, [...recent, now])
+    if (this.hits.size > 5000) this.hits.clear()
+    return true
+  }
+
+  /** Drop a user's open sockets (after a ban) */
+  kick(userId: string) {
+    for (const ws of this.ctx.getWebSockets(userId)) ws.close(1008, "signed out")
+  }
+
   hashPassword(password: string) {
     const salt = randomBytes(16)
     return `pbkdf2$${salt.toString("hex")}$${pbkdf2Sync(password, salt, 100_000, 32, "sha256").toString("hex")}`

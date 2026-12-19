@@ -1,5 +1,7 @@
 import { authRoutes, userFromToken } from "./auth"
 import { Fail, hub, json, one, router, type Env } from "./lib"
+import { mcp } from "./mcp"
+import { account } from "./routes/account"
 import { admin } from "./routes/admin"
 import { developer } from "./routes/developer"
 import { games } from "./routes/games"
@@ -13,7 +15,7 @@ export { Hub } from "./hub"
 const app = router()
 
 app.route("/api/auth", authRoutes)
-for (const routes of [games, market, social, mining, payments, developer, admin]) app.route("/api", routes)
+for (const routes of [games, market, social, mining, payments, developer, account, admin]) app.route("/api", routes)
 
 // realtime; signed-in browsers pass their token as a WebSocket subprotocol, never in the URL
 app.get("/ws", async (c) => {
@@ -24,6 +26,9 @@ app.get("/ws", async (c) => {
   headers.set("x-who", JSON.stringify(user ? { id: user.id, username: user.username } : null))
   return hub(c.env).fetch(new Request(c.req.raw, { headers }))
 })
+
+app.post("/mcp", (c) => mcp(c, (req) => app.fetch(req, c.env, c.executionCtx)))
+app.get("/mcp", (c) => c.text("OmegaCases MCP server: POST JSON-RPC here with an API key", 405))
 
 app.get("/files/:id", async (c) => {
   const cache = (caches as unknown as { default: Cache }).default

@@ -40,6 +40,8 @@ interface Props {
 }
 
 export default function BattleSpinner({ items, targetItem, spinning, onComplete, muted = false }: Props) {
+  const mutedRef = useRef(muted)
+  mutedRef.current = muted
   const containerRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const animRef = useRef(0)
@@ -81,7 +83,7 @@ export default function BattleSpinner({ items, targetItem, spinning, onComplete,
         const idx = Math.floor(offset / TOTAL_ITEM)
         if (idx !== lastTickRef.current && t < 0.93) {
           lastTickRef.current = idx
-          if (!muted) playTick()
+          if (!mutedRef.current) playTick()
         }
 
         if (t < 1) {
@@ -103,7 +105,7 @@ export default function BattleSpinner({ items, targetItem, spinning, onComplete,
     }
   // onComplete intentionally excluded — use ref to avoid restarting animation on re-render
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spinning, targetItem, items, muted])
+  }, [spinning, targetItem, items])
 
   return (
     <div

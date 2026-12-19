@@ -3,7 +3,7 @@
 import { useParams } from "@/lib/router"
 import { Redirect } from "wouter"
 
-const BASE = "https://omegacases.com"
+const BASE = location.origin
 
 // ─── Shared primitives ────────────────────────────────────────────────────────
 
@@ -97,7 +97,7 @@ function Overview() {
           <span>Method</span><span>When to use</span>
         </div>
         {[
-          ["User ID",     "Authenticated endpoints where the caller is a Plus user (query param ?user_id=)"],
+          ["API key",     "Your own scripts and AI assistants: create one in Settings, send Authorization: Bearer oc_..."],
           ["OAuth Token", "Acting on behalf of another user — returned after OAuth authorization"],
         ].map(([m, d]) => (
           <div key={m} className="grid grid-cols-[120px_1fr] px-4 py-2.5 border-b border-border/40 last:border-0 items-start">
@@ -619,9 +619,11 @@ function MiningPoolsDocs() {
         <CardBody>
           <Block lang="js" label="Request">{`fetch("${BASE}/api/mining/pools", {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: {
+    "Content-Type": "application/json",
+    "Authorization": "Bearer oc_your_api_key"  // a key with actions allowed
+  },
   body: JSON.stringify({
-    owner_id:    "your-user-id",
     name:        "My Pool",
     host:        "203.0.113.10",
     port:        3333,

@@ -4,7 +4,6 @@ import { api } from "@/lib/api"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { Link as NextLink } from "@/lib/router"
 import { usePathname, useRouter } from "@/lib/router"
-import { motion } from "motion/react"
 import { Menu, Layers, Search, Crown, LogOut, User, Settings, ShieldCheck, Store, ArrowLeftRight, Trophy, X, MessageSquare, Code2, Swords, ChevronDown, Sparkles, Cpu } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
@@ -346,11 +345,7 @@ export default function Navbar() {
                   }`}
                 >
                   {active && (
-                    <motion.span
-                      layoutId="nav-active-pill"
-                      className="absolute inset-0 rounded-md bg-primary/15"
-                      transition={{ type: "spring", stiffness: 380, damping: 35 }}
-                    />
+                    <span className="absolute inset-0 rounded-md bg-primary/15" />
                   )}
                   <span className="relative flex items-center gap-1.5">
                     <Icon size={14} />

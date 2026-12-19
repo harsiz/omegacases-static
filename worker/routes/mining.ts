@@ -390,7 +390,13 @@ async function matchOrder(db: D1Database, order: any) {
         setSetting(db, "zites_last_price", rest.price),
       ])
     } catch {
-      continue // the resting order's owner can't cover it, or it was just filled
+      // cancel the resting order if its owner can no longer cover it
+      await run(db,
+        `UPDATE zites_orders SET status = 'cancelled', updated_at = ${NOW} WHERE id = ?1 AND ${OPEN} AND EXISTS (
+           SELECT 1 FROM users u WHERE u.id = zites_orders.user_id AND
+           CASE zites_orders.side WHEN 'sell' THEN u.zites_balance < MIN(zites_orders.remaining_quantity, ?2)
+           ELSE u.balance < zites_orders.price * MIN(zites_orders.remaining_quantity, ?2) END)`, rest.id, qty)
+      continue
     }
     trades.push({ price: rest.price, quantity: qty })
     remaining = round4(remaining - qty)

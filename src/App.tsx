@@ -15,7 +15,6 @@ const page = (load: () => Promise<{ default: React.ComponentType }>) => lazy(loa
 const routes: [string, React.ComponentType][] = [
   ["/", page(() => import("@/pages/page"))],
   ["/admin", page(() => import("@/pages/admin/page"))],
-  ["/arcade", page(() => import("@/pages/arcade/page"))],
   ["/battles", page(() => import("@/pages/battles/page"))],
   ["/battles/:id", page(() => import("@/pages/battles/[id]/page"))],
   ["/chat", page(() => import("@/pages/chat/page"))],

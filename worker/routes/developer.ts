@@ -45,7 +45,9 @@ developer.post("/oauth/authorize", auth, async (c) => {
   const app = await one(c.env.DB, "SELECT id, scopes FROM oauth_apps WHERE client_id = ?", client_id)
   need(app, 404, "App not found")
   const me = c.var.user
-  const requested = String(scope ?? "").split(",").map((s) => s.trim()).filter(Boolean)
+  const registered: string[] = JSON.parse(app.scopes)
+  const requested = [...new Set(String(scope ?? "").split(",").map((s) => s.trim()).filter(Boolean))]
+  need(requested.every((s) => registered.includes(s)), 400, "This app is not registered for some of those permissions")
   const token = randomHex(32)
   await run(c.env.DB, "INSERT INTO oauth_tokens (app_id, user_id, token, scopes) VALUES (?, ?, ?, ?)", app.id, me.id, token, JSON.stringify(requested))
   url.searchParams.set("token", token)
@@ -59,7 +61,7 @@ developer.post("/oauth/authorize", auth, async (c) => {
 async function grant(c: C, token: unknown, scope?: string) {
   need(typeof token === "string" && token, 400, "token required")
   const row = await one(c.env.DB,
-    "SELECT t.user_id, t.scopes, a.name AS app_name, a.user_id AS owner_id FROM oauth_tokens t JOIN oauth_apps a ON a.id = t.app_id WHERE t.token = ?", token)
+    "SELECT t.user_id, t.scopes, a.name AS app_name, a.user_id AS owner_id FROM oauth_tokens t JOIN oauth_apps a ON a.id = t.app_id JOIN users u ON u.id = t.user_id WHERE t.token = ? AND u.banned = 0", token)
   need(row, 401, "Invalid or revoked token")
   const tok = withScopes(row)
   if (scope) need(tok.scopes.includes(scope), 403, `Token does not have ${scope} scope`)

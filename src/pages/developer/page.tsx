@@ -160,7 +160,7 @@ export default function DeveloperPage() {
   }
 
   const authUrl = selected
-    ? `https://omegacases.com/oauth/authorize?client_id=${selected.client_id}&redirect_uri=YOUR_REDIRECT_URI&scope=${selected.scopes.join(",")}&state=RANDOM_STATE`
+    ? `${location.origin}/oauth/authorize?client_id=${selected.client_id}&redirect_uri=YOUR_REDIRECT_URI&scope=${selected.scopes.join(",")}&state=RANDOM_STATE`
     : ""
 
   return (

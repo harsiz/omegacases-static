@@ -105,6 +105,36 @@ try {
   }
   await call("GET", "/api/developer/apps", null, B)
   await call("POST", "/api/payments/withdraw", { amount: 3, crypto: "BTC", wallet_address: "abc" }, A2)
+  // daily case, once only
+  assert.equal((await call("POST", "/api/daily", {}, B)).cases, 1)
+  await call("POST", "/api/daily", {}, B, 429)
+
+  // API keys and MCP
+  const read = (await call("POST", "/api/keys", { name: "r" }, B)).key
+  const write = (await call("POST", "/api/keys", { name: "w", can_write: true }, B)).key
+  await call("GET", "/api/daily", null, read)
+  await call("POST", "/api/cases/open", {}, read, 403)
+  await call("POST", "/api/payments/withdraw", { amount: 3, crypto: "BTC", wallet_address: "x" }, write, 403)
+  await call("GET", "/api/keys", null, write, 403)
+  await call("GET", "/api/%6Beys", null, write, 403)
+  const rpc = (method, params, key, expect) => call("POST", "/mcp", { jsonrpc: "2.0", id: 1, method, params }, key, expect)
+  await rpc("tools/list", {}, B, 401)
+  assert.ok((await rpc("initialize", {}, read)).result.serverInfo)
+  const names = (await rpc("tools/list", {}, read)).result.tools.map((t) => t.name)
+  assert.ok(names.includes("get_profile") && !names.includes("open_case") && !names.includes("admin_stats"))
+  assert.equal((await rpc("tools/call", { name: "open_case", arguments: {} }, write)).result.isError, false)
+  assert.ok((await rpc("tools/call", { name: "open_case", arguments: {} }, read)).error)
+
+  // admin tools
+  assert.equal((await call("GET", "/api/admin/stats", null, A2)).players, 2)
+  await call("GET", "/api/admin/stats", null, B, 403)
+  const [pending] = await call("GET", "/api/admin/withdrawals", null, A2)
+  await call("POST", `/api/admin/withdrawals/${pending.id}`, { status: "rejected" }, A2)
+  await call("POST", `/api/admin/withdrawals/${pending.id}`, { status: "rejected" }, A2, 404)
+  await call("PATCH", `/api/admin/users/${b.user.id}`, { banned: true }, A2)
+  await call("GET", "/api/daily", null, B, 401)
+  await call("GET", "/api/daily", null, write, 401)
+  await call("POST", "/api/auth/login", { username: "bob", password: "hunter22" }, null, 403)
   console.log("\nSMOKE TEST PASSED")
 } finally {
   stop()
