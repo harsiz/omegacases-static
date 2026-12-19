@@ -367,3 +367,7 @@ sketch
 node_modules/
 .next/
 .DS_Store
+node_modules
+dist
+.wrangler
+.dev.vars

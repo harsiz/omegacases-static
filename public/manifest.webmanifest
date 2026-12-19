@@ -1,0 +1,11 @@
+{
+  "name": "OmegaCases",
+  "short_name": "OmegaCases",
+  "description": "Open cases, trade rare items, earn crypto",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#313338",
+  "theme_color": "#5865f2",
+  "icons": [{ "src": "https://hebbkx1anhila5yf.public.blob.vercel-storage.com/omegacrate_logo-tJzRwAfwpZAQEkJOSjQGI93l5hRU06.png", "sizes": "512x512", "type": "image/png" }]
+}
