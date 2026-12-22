@@ -65,12 +65,12 @@ In the Cloudflare dashboard go to **Workers & Pages → your site → Settings �
 
 | Name | What it does |
 | --- | --- |
-| `TATUM_API_KEY` | Lets the site watch your wallet for deposits (free key from <https://tatum.io>) |
+| `TATUM_API_KEY` | Optional. Lets the site watch your wallet for deposits. You can also paste the key in **Admin → Settings** instead. |
 | `DISCORD_WEBHOOK_URL` | Sends you a Discord message for deposits and withdrawal requests |
 
 **Turning on crypto deposits (Bitcoin, Litecoin, Bitcoin Cash):**
 
-1. Make a free account at <https://tatum.io>, create an API key, and add it as the secret `TATUM_API_KEY` (table above). Then redeploy, or press **Deploy** again.
+1. Make a free account at <https://tatum.io>, create an API key, and paste it into **Admin → Settings → Crypto deposits → Tatum API key**. (Advanced: you can set it as the Cloudflare secret `TATUM_API_KEY` instead, which takes priority. A key pasted into the site is stored in your database and never shown again.)
 2. Sign in to your site as admin, open **Admin → Settings → Crypto deposits**, paste **your own wallet address** for each coin, and press **Save addresses**.
 3. Press **Test connection**. Each coin should say `OK`. If one says `FAILED`, the message shows what Tatum answered.
 4. Send yourself a small test deposit before real players use it.

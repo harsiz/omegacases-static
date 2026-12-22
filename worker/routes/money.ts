@@ -2,7 +2,7 @@
 import { knownCoin, validAddress } from "../../shared/crypto"
 import { auth } from "../auth"
 import { all, body, discord, hub, json, money as amountOf, need, one, q, router, run, setting, safeUser, type Env, type User } from "../lib"
-import { COINS, UNIT, incoming, isCoin, usdRate, type Coin } from "../tatum"
+import { COINS, UNIT, apiKey, incoming, isCoin, usdRate, type Coin } from "../tatum"
 
 const PLUS_PRICE = 2.99
 const PLUS_BONUS_CASES = 250
@@ -21,7 +21,7 @@ const receiving = (db: D1Database) => setting<Partial<Record<Coin, string>>>(db,
 
 payments.get("/payments/config", async (c) => {
   const addresses = await receiving(c.env.DB)
-  const coins = c.env.TATUM_API_KEY ? Object.keys(COINS).filter((k) => addresses[k as Coin]) : []
+  const coins = (await apiKey(c.env)) ? Object.keys(COINS).filter((k) => addresses[k as Coin]) : []
   return json({ enabled: coins.length > 0, coins })
 })
 
@@ -30,7 +30,7 @@ const uriFor = (coin: Coin, address: string, amount: string) =>
 
 payments.post("/payments/deposit", auth, async (c) => {
   const db = c.env.DB
-  need(c.env.TATUM_API_KEY, 503, "Crypto deposits are not set up on this site")
+  need(await apiKey(c.env), 503, "Crypto deposits are not set up on this site")
   need(!(await paused(db, "deposits")), 503, "Deposits are temporarily paused. Please check back soon.")
   const b = await body(c)
   const amount = amountOf(b.amount)
@@ -102,7 +102,7 @@ export async function matchDeposits(env: Env, deposits: any[], ctx: { waitUntil(
 
 /** Cron: finish deposits whose owners closed the page */
 export async function sweepDeposits(env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
-  if (!env.TATUM_API_KEY) return
+  if (!(await apiKey(env))) return
   const pending = await all(env.DB, "SELECT * FROM deposits WHERE status = 'pending' AND pay_amount IS NOT NULL ORDER BY created_at LIMIT 30")
   if (pending.length) await matchDeposits(env, pending, ctx)
 }

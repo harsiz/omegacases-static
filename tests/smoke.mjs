@@ -180,6 +180,17 @@ try {
   await call("POST", "/api/admin/settings", { key: "deposit_addresses", value: { BTC: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq" } }, A2)
   assert.match((await call("GET", "/api/admin/payments/test", null, A2)).key, /missing/)
 
+  // the Tatum key can be saved in Settings by an admin, never leaks, and switches deposits on
+  await call("POST", "/api/admin/payments/key", { key: "tk_test_1234567890" }, B, 403)
+  await call("POST", "/api/admin/payments/key", { key: "no" }, A2, 400)
+  await call("POST", "/api/admin/payments/key", { key: "tk_test_1234567890" }, A2)
+  const keyInfo = await call("GET", "/api/admin/payments/key", null, A2)
+  assert.deepEqual(keyInfo, { source: "settings", hint: "••••7890" })
+  assert.ok(!JSON.stringify(await call("GET", "/api/admin/settings")).includes("tk_test"))
+  assert.deepEqual(await call("GET", "/api/payments/config"), { enabled: true, coins: ["BTC"] })
+  await call("POST", "/api/admin/payments/key", { key: "" }, A2)
+  assert.equal((await call("GET", "/api/payments/config")).enabled, false)
+
   // support chat: private threads, admins answer
   await call("POST", "/api/support", { content: "" }, C3, 400)
   await call("POST", "/api/support", { content: "help" }, C3)

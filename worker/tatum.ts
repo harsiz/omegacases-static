@@ -1,6 +1,6 @@
 // Tatum (tatum.io): USD prices and incoming transactions for the site's receiving addresses.
 // Everything that depends on Tatum's response format lives in this file.
-import { Fail, type Env } from "./lib"
+import { Fail, setting, type Env } from "./lib"
 
 const API = "https://api.tatum.io"
 /** Coins we can watch. Tatum's path names; amounts are whole units of 1e-8 */
@@ -9,9 +9,16 @@ export type Coin = keyof typeof COINS
 export const isCoin = (c: unknown): c is Coin => typeof c === "string" && Object.hasOwn(COINS, c)
 export const UNIT = 1e8
 
+/** The key from a Cloudflare secret if there is one, otherwise the one the admin saved in Settings */
+export async function apiKey(env: Env): Promise<string | null> {
+  if (env.TATUM_API_KEY) return env.TATUM_API_KEY
+  return (await setting<string>(env.DB, "tatum_api_key", "")) || null
+}
+
 async function get(env: Env, path: string): Promise<any> {
-  if (!env.TATUM_API_KEY) throw new Fail(503, "Crypto deposits are not set up on this site")
-  const res = await fetch(API + path, { headers: { "x-api-key": env.TATUM_API_KEY } })
+  const key = await apiKey(env)
+  if (!key) throw new Fail(503, "Crypto deposits are not set up on this site")
+  const res = await fetch(API + path, { headers: { "x-api-key": key } })
   const text = await res.text()
   if (!res.ok) throw new Fail(502, `Tatum answered ${res.status}: ${text.slice(0, 160)}`)
   try { return JSON.parse(text) } catch { throw new Fail(502, "Tatum sent something unreadable") }

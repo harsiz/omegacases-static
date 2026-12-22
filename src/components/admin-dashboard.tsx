@@ -75,7 +75,14 @@ export function PaymentSettings() {
   const [addresses, setAddresses] = useState<Record<string, string>>({})
   const [zitesPrice, setZitesPrice] = useState("")
   const [report, setReport] = useState<Record<string, string> | null>(null)
+  const [key, setKey] = useState("")
+  const [keyState, setKeyState] = useState<{ source: string | null; hint: string | null } | null>(null)
+  const loadKey = () => get("/api/admin/payments/key").then(setKeyState)
+  const saveKey = async (value: string) => {
+    if (await send("/api/admin/payments/key", "POST", { key: value })) { setKey(""); loadKey() }
+  }
   useEffect(() => {
+    loadKey()
     get("/api/admin/settings").then((s) => {
       if (!s) return
       setAddresses(s.deposit_addresses ?? {})
@@ -89,7 +96,21 @@ export function PaymentSettings() {
     <>
       <div className={box}>
         <h3 className="text-sm font-bold">Crypto deposits (Tatum)</h3>
-        <p className="text-xs text-muted-foreground">Paste your own wallet address for each coin you want to accept. Players pay an exact amount to it and the site credits them after 1 confirmation. Leave a coin empty to turn it off. Needs the <code>TATUM_API_KEY</code> secret (see the README).</p>
+        <p className="text-xs text-muted-foreground">Paste your own wallet address for each coin you want to accept. Players pay an exact amount to it and the site credits them after 1 confirmation. Leave a coin empty to turn it off.</p>
+        <div className="flex flex-col gap-2 rounded-lg border border-border/60 p-3">
+          <p className="text-xs">
+            <b>Tatum API key:</b>{" "}
+            {keyState?.source === "secret" ? `set as a Cloudflare secret (${keyState.hint}). It takes priority over one saved here.`
+              : keyState?.source === "settings" ? `saved here (${keyState.hint})`
+              : "not set yet"}
+          </p>
+          <div className="flex gap-2">
+            <Input type="password" autoComplete="off" aria-label="Tatum API key" placeholder="Paste your Tatum API key" value={key} onChange={(e) => setKey(e.target.value)} />
+            <Button onClick={() => saveKey(key)} disabled={!key.trim()}>Save key</Button>
+            {keyState?.source === "settings" && <Button variant="outline" onClick={() => saveKey("")}>Remove</Button>}
+          </div>
+          <p className="text-xs text-muted-foreground">The key is stored on the server and never shown again. Real deposits are credited as soon as it works.</p>
+        </div>
         {COINS.map((coin) => (
           <div key={coin} className="flex items-center gap-2">
             <span className="w-10 text-sm font-semibold">{coin}</span>

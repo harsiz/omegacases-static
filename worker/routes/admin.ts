@@ -1,6 +1,6 @@
 import { adminOnly } from "../auth"
-import { all, body, hub, json, live, need, notify, one, q, router, setSetting, setting } from "../lib"
-import { selfTest } from "../tatum"
+import { all, body, hub, json, live, need, notify, one, q, router, run, setSetting, setting } from "../lib"
+import { apiKey, selfTest } from "../tatum"
 import { knownCoin, validAddress } from "../../shared/crypto"
 import { saveImage } from "./social"
 
@@ -175,7 +175,7 @@ admin.delete("/admin/listings/:id", adminOnly, async (c) => {
 
 /** Is the Tatum key set, and do the receiving addresses work? Run before real money is sent. */
 admin.get("/admin/payments/test", adminOnly, async (c) => {
-  if (!c.env.TATUM_API_KEY) return json({ key: "missing: add TATUM_API_KEY under Variables and Secrets" })
+  if (!(await apiKey(c.env))) return json({ key: "missing: paste your Tatum API key above and save it" })
   const addresses = await setting(c.env.DB, "deposit_addresses", {})
   return json({ key: "set", ...(await selfTest(c.env, addresses)) })
 })
@@ -202,4 +202,25 @@ admin.post("/admin/users/:id/remove-items", adminOnly, async (c) => {
   ])
   live(c, "notify", {}, user.id)
   return json({ success: true, removed: owned.n })
+})
+
+/** Whether a Tatum key is stored. The key itself is never sent back to a browser. */
+admin.get("/admin/payments/key", adminOnly, async (c) => {
+  const saved = await setting<string>(c.env.DB, "tatum_api_key", "")
+  const source = c.env.TATUM_API_KEY ? "secret" : saved ? "settings" : null
+  const active = c.env.TATUM_API_KEY || saved
+  return json({ source, hint: active ? "••••" + active.slice(-4) : null })
+})
+
+/** Save (or, with an empty key, remove) the Tatum key. Only from the website, never with an API key. */
+admin.post("/admin/payments/key", adminOnly, async (c) => {
+  need(!c.var.user.via_key, 403, "The Tatum key can only be changed from the website")
+  const key = String((await body(c)).key ?? "").trim()
+  if (!key) {
+    await run(c.env.DB, "DELETE FROM game_settings WHERE key = 'tatum_api_key'")
+    return json({ success: true })
+  }
+  need(/^[\w.\-]{8,200}$/.test(key), 400, "That doesn't look like a Tatum API key")
+  await setSetting(c.env.DB, "tatum_api_key", key).run()
+  return json({ success: true })
 })
