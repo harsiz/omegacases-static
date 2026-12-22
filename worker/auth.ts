@@ -1,5 +1,6 @@
 import { createMiddleware } from "hono/factory"
 import { randomHex, sha256Hex } from "../shared/fair"
+import { config } from "./config"
 import { body, hub, json, need, one, run, router, safeUser, Fail, type AppEnv, type C, type Env, type User } from "./lib"
 
 export async function userFromToken(env: Env, token: string | undefined | null): Promise<User | null> {
@@ -58,6 +59,8 @@ export const authRoutes = router()
 
 authRoutes.post("/register", async (c) => {
   const { username, password } = await body(c)
+  // the first account on a fresh site can always be made
+  if (await one(c.env.DB, "SELECT 1 FROM users LIMIT 1")) need((await config(c.env.DB)).registration_open, 403, "New sign-ups are closed right now")
   const name = checkUsername(username)
   need(typeof password === "string" && password.length >= 6 && password.length <= 200, 400, "Password must be at least 6 characters")
   need(!(await one(c.env.DB, "SELECT 1 FROM users WHERE username = ?", name)), 409, "Username already taken")

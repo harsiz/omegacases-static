@@ -257,6 +257,10 @@ export function Players() {
   const ban = async (u: any) => {
     if (confirm(`${u.banned ? "Unban" : "Ban"} ${u.username}?`) && (await send(`/api/admin/users/${u.id}`, "PATCH", { banned: !u.banned }))) load()
   }
+  const setAdmin = async (u: any) => {
+    if (confirm(u.admin ? `Remove admin rights from ${u.username}?` : `Make ${u.username} an admin? They will be able to change everything on this site, including money.`)
+      && (await send(`/api/admin/users/${u.id}`, "PATCH", { admin: !u.admin }))) load()
+  }
   const reset = async (u: any) => {
     const password = prompt(`New password for ${u.username} (6+ characters)`)
     if (password && (await send(`/api/admin/users/${u.id}`, "PATCH", { password }))) alert("Password changed")
@@ -277,6 +281,7 @@ export function Players() {
             <Button size="sm" variant="outline" onClick={() => setItemsOf(u)}>Items</Button>
             <Button size="sm" variant="outline" onClick={() => reset(u)}>Reset password</Button>
             {!u.admin && <Button size="sm" variant="outline" onClick={() => ban(u)}>{u.banned ? "Unban" : "Ban"}</Button>}
+            {!u.banned && <Button size="sm" variant="outline" onClick={() => setAdmin(u)}>{u.admin ? "Remove admin" : "Make admin"}</Button>}
           </span>
         </div>
       ))}

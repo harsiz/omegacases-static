@@ -16,7 +16,7 @@ export default function PlusBadge({ size = 16 }: Props) {
             style={{ color: "#f59e0b", filter: "drop-shadow(0 0 3px #f59e0b88)" }}
           />
         </TooltipTrigger>
-        <TooltipContent>OmegaCases Plus member</TooltipContent>
+        <TooltipContent>Plus member</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   )

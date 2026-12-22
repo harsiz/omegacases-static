@@ -37,14 +37,12 @@ export const BLOCKED_WORDS: string[] = [
   "i like little kids",
 ]
 
-// Sort by length descending so longer phrases match before shorter substrings
-const SORTED = [...BLOCKED_WORDS].sort((a, b) => b.length - a.length)
-
-const FILTER_RE = new RegExp(
-  SORTED.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"),
-  "gi"
-)
-
-export function filterChat(content: string): string {
-  return content.replace(FILTER_RE, (match) => "#".repeat(match.length))
+/** A filter for any word list (the admin can edit it). Longer phrases match before shorter ones. */
+export function makeFilter(words: string[]) {
+  const list = words.map((w) => w.trim()).filter(Boolean).sort((a, b) => b.length - a.length)
+  if (!list.length) return (content: string) => content
+  const re = new RegExp(list.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi")
+  return (content: string) => content.replace(re, (match) => "#".repeat(match.length))
 }
+
+export const filterChat = makeFilter(BLOCKED_WORDS)

@@ -1,4 +1,5 @@
 "use client"
+import { useSite, BrandName } from "@/lib/site"
 import { api } from "@/lib/api"
 import { useProtection } from "@/lib/protection"
 import { withProtection } from "../../../shared/fees"
@@ -70,6 +71,7 @@ function saveFilters(f: object) {
 }
 
 export default function MarketplacePage() {
+  const cooldownMs = useSite().listing_cooldown_s * 1000
   const { user } = useAuth()
   const router = useRouter()
 
@@ -555,8 +557,8 @@ export default function MarketplacePage() {
                   const item = listing.items
                   if (!item) return null
                   const elapsed = Date.now() - new Date(listing.created_at).getTime()
-                  const inCooldown = elapsed < 60_000
-                  const remaining = inCooldown ? Math.ceil((60_000 - elapsed) / 1000) : 0
+                  const inCooldown = elapsed < cooldownMs
+                  const remaining = inCooldown ? Math.ceil((cooldownMs - elapsed) / 1000) : 0
                   const color = RARITY_COLORS[item.rarity as Rarity]
                   const isEditing = editListingId === listing.id
                   return (

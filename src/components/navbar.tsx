@@ -1,4 +1,5 @@
 "use client"
+import { useSite, BrandName } from "@/lib/site"
 import { api } from "@/lib/api"
 
 import { useState, useEffect, useRef, useCallback } from "react"
@@ -205,6 +206,7 @@ function SearchBar({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export default function Navbar() {
+  const site = useSite()
   const { user, logout } = useAuth()
   const { mode, toggleMode } = useThemeMode()
   const router = useRouter()
@@ -256,13 +258,9 @@ export default function Navbar() {
 
           {/* Logo */}
           <NextLink href="/" className="flex items-center gap-2 shrink-0">
-            <img
-              src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/omegacrate_logo-tJzRwAfwpZAQEkJOSjQGI93l5hRU06.png"
-              alt="OmegaCases"
-              className="w-8 h-8"
-            />
+            <img src={site.logo_url} alt={site.site_name} className="w-8 h-8 object-contain" />
             <span className="hidden lg:block text-[0.92rem] font-bold tracking-tight whitespace-nowrap">
-              Omega<span className="text-primary">Cases</span>
+              <BrandName name={site.site_name} />
             </span>
           </NextLink>
 

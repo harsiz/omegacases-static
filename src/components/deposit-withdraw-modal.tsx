@@ -1,5 +1,6 @@
 "use client"
 import { api } from "@/lib/api"
+import { useSite } from "@/lib/site"
 
 import { useState, useEffect, useRef } from "react"
 import { lazy, Suspense } from "react"
@@ -33,7 +34,6 @@ const GIFTCARD_OPTIONS = [
   { id: "googleplay", label: "Google Play Gift Card", image: "https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-T1aUnzr7ks3dgdhlIzVGzqb73TOIaT.png" },
 ]
 
-const GIFTCARD_AMOUNTS = [10, 20]
 const BULK_DEPOSIT_PRESETS = [5, 10, 25, 50, 100]
 
 interface Props {
@@ -43,6 +43,9 @@ interface Props {
 
 export default function DepositWithdrawModal({ open, onClose }: Props) {
   const { user, refreshUser } = useAuth()
+  const site = useSite()
+  const GIFTCARD_AMOUNTS: number[] = site.giftcard_amounts
+  const CONSOLE_AMOUNTS: number[] = site.console_amounts
 
   // Deposit state
   const [depositAmount, setDepositAmount] = useState("")
@@ -65,7 +68,7 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
 
   // Gift card state
   const [gcType, setGcType] = useState<"apple" | "googleplay">("apple")
-  const [gcAmount, setGcAmount] = useState<10 | 20>(10)
+  const [gcAmount, setGcAmount] = useState<number>(0)
   const [gcEmail, setGcEmail] = useState("")
   const [gcLoading, setGcLoading] = useState(false)
   const [gcSuccess, setGcSuccess] = useState(false)
@@ -80,19 +83,29 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
 
   // Xbox state
   const [xboxEmail, setXboxEmail] = useState("")
-  const [xboxAmount, setXboxAmount] = useState<25 | 50>(25)
+  const [xboxAmount, setXboxAmount] = useState<number>(0)
   const [xboxLoading, setXboxLoading] = useState(false)
   const [xboxSuccess, setXboxSuccess] = useState(false)
   const [xboxError, setXboxError] = useState("")
 
   // PlayStation state
   const [psEmail, setPsEmail] = useState("")
-  const [psAmount, setPsAmount] = useState<25 | 50>(25)
+  const [psAmount, setPsAmount] = useState<number>(0)
   const [psLoading, setPsLoading] = useState(false)
   const [psSuccess, setPsSuccess] = useState(false)
   const [psError, setPsError] = useState("")
 
+  useEffect(() => {
+    if (!gcAmount || !site.giftcard_amounts.includes(gcAmount)) setGcAmount(site.giftcard_amounts[0])
+    if (!xboxAmount || !site.console_amounts.includes(xboxAmount)) setXboxAmount(site.console_amounts[0])
+    if (!psAmount || !site.console_amounts.includes(psAmount)) setPsAmount(site.console_amounts[0])
+  }, [site.giftcard_amounts, site.console_amounts])
+
   const [withdrawMode, setWithdrawMode] = useState<"crypto" | "giftcard" | "paypal" | "xbox" | "playstation">("crypto")
+  useEffect(() => {
+    const on: Record<string, boolean> = { crypto: site.withdraw_crypto, giftcard: site.withdraw_giftcard, paypal: site.withdraw_paypal, xbox: site.withdraw_xbox, playstation: site.withdraw_playstation }
+    if (!on[withdrawMode]) { const next = Object.keys(on).find((k) => on[k] && (user?.plus || k === "crypto" || k === "giftcard")); if (next) setWithdrawMode(next as any) }
+  }, [site, user?.plus])
 
   const loadWithdrawals = () => api("/api/payments/withdrawals").then((r) => (r.ok ? r.json() : [])).then(setWithdrawals).catch(() => {})
   useEffect(() => {
@@ -136,7 +149,7 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
   const handleDeposit = async () => {
     setDepositError("")
     setDepositResult(null)
-    if (!depositAmount || Number(depositAmount) < 1) { setDepositError("Minimum deposit is $1.00"); return }
+    if (!depositAmount || Number(depositAmount) < site.deposit_min) { setDepositError(`Minimum deposit is $${site.deposit_min.toFixed(2)}`); return }
     setDepositLoading(true)
     try {
       const res = await api("/api/payments/deposit", {
@@ -156,7 +169,7 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
 
   const handleWithdraw = async () => {
     setWithdrawError(""); setWithdrawSuccess(false)
-    if (!withdrawAmount || Number(withdrawAmount) < 3) { setWithdrawError("Minimum withdrawal is $3.00"); return }
+    if (!withdrawAmount || Number(withdrawAmount) < site.withdrawal_min) { setWithdrawError(`Minimum withdrawal is $${site.withdrawal_min.toFixed(2)}`); return }
     if (!withdrawWallet.trim()) { setWithdrawError("Wallet address is required"); return }
     setWithdrawLoading(true)
     try {
@@ -195,7 +208,7 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
   const handlePayPal = async () => {
     setPpError(""); setPpSuccess(false)
     if (!ppEmail.includes("@")) { setPpError("Enter a valid PayPal email"); return }
-    if (Number(ppAmount) < 10) { setPpError("Minimum PayPal withdrawal is $10.00"); return }
+    if (Number(ppAmount) < site.paypal_min) { setPpError(`Minimum PayPal withdrawal is $${site.paypal_min.toFixed(2)}`); return }
     if (Number(user?.balance) < Number(ppAmount)) { setPpError("Insufficient balance"); return }
     setPpLoading(true)
     try {
@@ -232,8 +245,8 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
     } catch (e: any) { setPsError(e.message) } finally { setPsLoading(false) }
   }
 
-  const fee = withdrawAmount ? (Number(withdrawAmount) * 0.05).toFixed(2) : "0.00"
-  const net = withdrawAmount ? (Number(withdrawAmount) * 0.95).toFixed(2) : "0.00"
+  const fee = withdrawAmount ? (Number(withdrawAmount) * site.withdrawal_fee_pct / 100).toFixed(2) : "0.00"
+  const net = withdrawAmount ? (Number(withdrawAmount) * (1 - site.withdrawal_fee_pct / 100)).toFixed(2) : "0.00"
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
@@ -270,7 +283,7 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
 
             <div className="flex flex-col gap-1.5">
               <Label>Amount (USD)</Label>
-              <Input type="number" min={1} step={0.01} value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} />
+              <Input type="number" min={site.deposit_min} step={0.01} value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} />
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -347,45 +360,47 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
                 onValueChange={(v) => { if (v) setWithdrawMode(v as any) }}
                 className="flex flex-wrap gap-1 justify-start"
               >
-                <ToggleGroupItem value="crypto" className="text-xs font-semibold">Crypto</ToggleGroupItem>
-                <ToggleGroupItem value="giftcard" className="text-xs font-semibold gap-1">
-                  <Gift size={12} /> Gift Card
-                </ToggleGroupItem>
+                {site.withdraw_crypto && <ToggleGroupItem value="crypto" className="text-xs font-semibold">Crypto</ToggleGroupItem>}
+                {site.withdraw_giftcard && (
+                  <ToggleGroupItem value="giftcard" className="text-xs font-semibold gap-1">
+                    <Gift size={12} /> Gift Card
+                  </ToggleGroupItem>
+                )}
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <span>
-                      <ToggleGroupItem value="paypal" disabled={!user?.plus} className="text-xs font-semibold gap-1">
+                      <ToggleGroupItem value="paypal" disabled={!user?.plus || !site.withdraw_paypal} className="text-xs font-semibold gap-1">
                         <img src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/paypallogo123-G99SStT7wb4CEZz1gGitslbltQ9F6Q.png" alt="PayPal" className="w-4 h-4 object-contain" />
                         PayPal
                         {!user?.plus && <Lock size={11} className="text-muted-foreground" />}
                       </ToggleGroupItem>
                     </span>
                   </TooltipTrigger>
-                  {!user?.plus && <TooltipContent>OmegaCases Plus required</TooltipContent>}
+                  {!user?.plus && <TooltipContent>{site.site_name} Plus required</TooltipContent>}
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <span>
-                      <ToggleGroupItem value="xbox" disabled={!user?.plus} className="text-xs font-semibold gap-1">
+                      <ToggleGroupItem value="xbox" disabled={!user?.plus || !site.withdraw_xbox} className="text-xs font-semibold gap-1">
                         <img src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-ZTdgmDAPhELRfnlt6bfEGu3OCH5PwV.png" alt="Xbox" className="w-4 h-4 object-contain" />
                         Xbox
                         {!user?.plus && <Lock size={11} className="text-muted-foreground" />}
                       </ToggleGroupItem>
                     </span>
                   </TooltipTrigger>
-                  {!user?.plus && <TooltipContent>OmegaCases Plus required</TooltipContent>}
+                  {!user?.plus && <TooltipContent>{site.site_name} Plus required</TooltipContent>}
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <span>
-                      <ToggleGroupItem value="playstation" disabled={!user?.plus} className="text-xs font-semibold gap-1">
+                      <ToggleGroupItem value="playstation" disabled={!user?.plus || !site.withdraw_playstation} className="text-xs font-semibold gap-1">
                         <img src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-2QJy6WkSZDAw1CJ1HDB3fdBaR6IHsR.png" alt="PlayStation" className="w-4 h-4 object-contain" />
                         PS Store
                         {!user?.plus && <Lock size={11} className="text-muted-foreground" />}
                       </ToggleGroupItem>
                     </span>
                   </TooltipTrigger>
-                  {!user?.plus && <TooltipContent>OmegaCases Plus required</TooltipContent>}
+                  {!user?.plus && <TooltipContent>{site.site_name} Plus required</TooltipContent>}
                 </Tooltip>
               </ToggleGroup>
             </TooltipProvider>
@@ -394,7 +409,7 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
               <Alert>
                 <Crown size={14} className="text-amber-500" />
                 <AlertDescription>
-                  <Link href="/plus" onClick={onClose} className="font-bold text-primary">Get OmegaCases Plus</Link> to unlock PayPal, Xbox, and PlayStation withdrawals.
+                  <Link href="/plus" onClick={onClose} className="font-bold text-primary">Get {site.site_name} Plus</Link> to unlock PayPal, Xbox, and PlayStation withdrawals.
                 </AlertDescription>
               </Alert>
             )}
@@ -404,7 +419,7 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
               <>
                 <div className="flex flex-col gap-1.5">
                   <Label>Amount (USD)</Label>
-                  <Input type="number" min={1} step={0.01} value={withdrawAmount} onChange={(e) => setWithdrawAmount(e.target.value)} />
+                  <Input type="number" min={site.withdrawal_min} step={0.01} value={withdrawAmount} onChange={(e) => setWithdrawAmount(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label>Cryptocurrency</Label>
@@ -429,7 +444,7 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
                 {withdrawAmount && (
                   <div className="p-3 bg-muted rounded-lg border border-border text-sm flex flex-col gap-1">
                     <span>Amount: <strong>${Number(withdrawAmount).toFixed(2)}</strong></span>
-                    <span>Fee (5%): <strong>-${fee}</strong></span>
+                    <span>Fee ({site.withdrawal_fee_pct}%): <strong>-${fee}</strong></span>
                     <Separator className="my-0.5" />
                     <span className="font-bold text-primary">You receive: ${net}</span>
                   </div>
@@ -489,7 +504,7 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
                   {GIFTCARD_AMOUNTS.map((a) => (
                     <button
                       key={a}
-                      onClick={() => setGcAmount(a as any)}
+                      onClick={() => setGcAmount(a)}
                       className={`px-4 py-1.5 rounded-full border font-bold text-sm transition-colors ${gcAmount === a ? "bg-primary text-primary-foreground border-primary" : "border-border hover:border-primary"}`}
                     >
                       ${a}
@@ -518,9 +533,9 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
             {/* PayPal */}
             {withdrawMode === "paypal" && user?.plus && (
               <>
-                <Alert><AlertDescription>Minimum $10.00. Processed within 24–48 hours.</AlertDescription></Alert>
+                <Alert><AlertDescription>Minimum ${site.paypal_min.toFixed(2)}. Processed within 24–48 hours.</AlertDescription></Alert>
                 <div className="flex flex-col gap-1.5"><Label>PayPal Email</Label><Input type="email" placeholder="you@paypal.com" value={ppEmail} onChange={(e) => setPpEmail(e.target.value)} /></div>
-                <div className="flex flex-col gap-1.5"><Label>Amount (USD)</Label><Input type="number" min={10} step={0.01} value={ppAmount} onChange={(e) => setPpAmount(e.target.value)} /></div>
+                <div className="flex flex-col gap-1.5"><Label>Amount (USD)</Label><Input type="number" min={site.paypal_min} step={0.01} value={ppAmount} onChange={(e) => setPpAmount(e.target.value)} /></div>
                 {ppError && <Alert variant="destructive"><AlertDescription>{ppError}</AlertDescription></Alert>}
                 {ppSuccess && <Alert><AlertDescription className="text-green-600">PayPal withdrawal requested! You'll receive it within 24–48h.</AlertDescription></Alert>}
                 <Button onClick={handlePayPal} disabled={ppLoading} className="gap-2">
@@ -535,8 +550,8 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
               <>
                 <Alert><AlertDescription>Xbox Gift Card sent to your email within 3 days.</AlertDescription></Alert>
                 <div className="flex gap-2">
-                  {[25, 50].map((a) => (
-                    <button key={a} onClick={() => setXboxAmount(a as any)} className={`px-4 py-1.5 rounded-full border font-bold text-sm transition-colors ${xboxAmount === a ? "bg-primary text-primary-foreground border-primary" : "border-border hover:border-primary"}`}>${a}</button>
+                  {CONSOLE_AMOUNTS.map((a) => (
+                    <button key={a} onClick={() => setXboxAmount(a)} className={`px-4 py-1.5 rounded-full border font-bold text-sm transition-colors ${xboxAmount === a ? "bg-primary text-primary-foreground border-primary" : "border-border hover:border-primary"}`}>${a}</button>
                   ))}
                 </div>
                 <div className="flex flex-col gap-1.5"><Label>Email address</Label><Input type="email" placeholder="you@example.com" value={xboxEmail} onChange={(e) => setXboxEmail(e.target.value)} /><p className="text-xs text-muted-foreground">Xbox gift card sent to this email</p></div>
@@ -554,8 +569,8 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
               <>
                 <Alert><AlertDescription>PlayStation Store gift card sent to your email within 3 days.</AlertDescription></Alert>
                 <div className="flex gap-2">
-                  {[25, 50].map((a) => (
-                    <button key={a} onClick={() => setPsAmount(a as any)} className={`px-4 py-1.5 rounded-full border font-bold text-sm transition-colors ${psAmount === a ? "bg-primary text-primary-foreground border-primary" : "border-border hover:border-primary"}`}>${a}</button>
+                  {CONSOLE_AMOUNTS.map((a) => (
+                    <button key={a} onClick={() => setPsAmount(a)} className={`px-4 py-1.5 rounded-full border font-bold text-sm transition-colors ${psAmount === a ? "bg-primary text-primary-foreground border-primary" : "border-border hover:border-primary"}`}>${a}</button>
                   ))}
                 </div>
                 <div className="flex flex-col gap-1.5"><Label>Email address</Label><Input type="email" placeholder="you@example.com" value={psEmail} onChange={(e) => setPsEmail(e.target.value)} /><p className="text-xs text-muted-foreground">PlayStation gift card sent to this email</p></div>

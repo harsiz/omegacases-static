@@ -1,4 +1,5 @@
 "use client"
+import { useSite, BrandName } from "@/lib/site"
 import { api } from "@/lib/api"
 
 import { useState, useEffect, useCallback } from "react"
@@ -18,7 +19,6 @@ import type { InventoryItem, Rarity } from "@/lib/types"
 import PlusBadge from "@/components/plus-badge"
 
 const MAX_ITEMS = 6
-const MAX_BALANCE = 50
 const RARITIES_LIST = ["Common", "Uncommon", "Rare", "Legendary", "Omega"]
 
 function ItemSlots({
@@ -215,6 +215,7 @@ function TradeCardSkeleton() {
 }
 
 export default function TradePage() {
+  const MAX_BALANCE = useSite().trade_cash_limit
   const { user, refreshUser } = useAuth()
   const [tab, setTab] = useState(0)
   const [trades, setTrades] = useState<{ sent: Trade[]; received: Trade[] }>({ sent: [], received: [] })
@@ -622,7 +623,7 @@ export default function TradePage() {
                   label="You Offer"
                 />
                 <div className="flex flex-col gap-1">
-                  <Label className="text-xs">Your Balance Offer (max $50)</Label>
+                  <Label className="text-xs">Your Balance Offer (max ${MAX_BALANCE})</Label>
                   <div className="relative">
                     <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">$</span>
                     <Input
@@ -646,7 +647,7 @@ export default function TradePage() {
                   label={receiver ? `Request from ${receiver.username}` : "Select a user first"}
                 />
                 <div className="flex flex-col gap-1">
-                  <Label className="text-xs">Request Balance (max $50)</Label>
+                  <Label className="text-xs">Request Balance (max ${MAX_BALANCE})</Label>
                   <div className="relative">
                     <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">$</span>
                     <Input

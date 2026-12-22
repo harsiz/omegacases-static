@@ -1,5 +1,6 @@
 // Items, inventory, marketplace listings, sales, trades, search, leaderboard, users
 import { DEFAULT_PROTECTION, protectionFee } from "../../shared/fees"
+import { config } from "../config"
 import { auth, userFromToken, bearer } from "../auth"
 import { all, attach, body, json, live, money, need, notify, one, q, router, run, setting, PUBLIC_USER, type C } from "../lib"
 
@@ -137,7 +138,7 @@ market.patch("/listings/:id", auth, async (c) => {
   need(listing, 404, "Listing not found")
   need(listing.seller_id === c.var.user.id, 403, "Not your listing")
   need(listing.status === "active", 400, "Listing is not active")
-  const wait = 60_000 - (Date.now() - Date.parse(listing.created_at))
+  const wait = (await config(db)).listing_cooldown_s * 1000 - (Date.now() - Date.parse(listing.created_at))
   if (wait > 0) {
     const s = Math.ceil(wait / 1000)
     return json({ error: `Cooldown active — ${s}s remaining`, cooldown: s }, 429)
@@ -191,9 +192,10 @@ market.post("/trades", auth, async (c) => {
   const db = c.env.DB
   const me = c.var.user
   const b = await body(c)
+  const limit = (await config(db)).trade_cash_limit
   const cash = (v: unknown) => {
     const n = Math.round((Number(v) || 0) * 100) / 100
-    need(n >= 0 && n <= 50, 400, "Balance per trade side must be between $0 and $50")
+    need(n >= 0 && n <= limit, 400, `Balance per trade side must be between $0 and $${limit}`)
     return n
   }
   const give = cash(b.sender_balance)

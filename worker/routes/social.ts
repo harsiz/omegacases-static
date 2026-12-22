@@ -1,5 +1,6 @@
 // Chat, notifications, profile settings and image uploads
-import { filterChat } from "../../shared/chat-filter"
+import { makeFilter } from "../../shared/chat-filter"
+import { config } from "../config"
 import { auth, checkUsername } from "../auth"
 import { all, attach, body, json, live, need, notify, one, q, router, run, safeUser, setting, PUBLIC_USER, type C, type User } from "../lib"
 
@@ -68,7 +69,7 @@ export async function sendMessage(c: C, me: User, type: unknown, receiverId: unk
   need(recent.n < 8, 429, "You are sending messages too fast")
 
   const msg = await one(db, "INSERT INTO messages (sender_id, receiver_id, content, type) VALUES (?, ?, ?, ?) RETURNING *",
-    me.id, kind === "dm" ? receiverId : null, kind === "public" ? filterChat(content) : content, kind)
+    me.id, kind === "dm" ? receiverId : null, kind === "public" ? makeFilter((await config(db)).blocked_words)(content) : content, kind)
   msg.sender = { id: me.id, username: me.username, profile_picture: me.profile_picture, plus: !!me.plus }
   msg.read = !!msg.read
 

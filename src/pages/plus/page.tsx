@@ -10,12 +10,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Separator } from "@/components/ui/separator"
 import { useAuth } from "@/lib/auth-context"
+import { useSite } from "@/lib/site"
 
-const PLUS_PRICE = 2.99
 const PLUS_COLOR = "#f59e0b"
 
-const BENEFITS = [
-  { icon: <Dice6 size={20} />, title: "250 free spins right away", desc: "They land in your account the second you buy. No waiting.", highlight: true },
+const benefits = (bonus: number) => [
+  { icon: <Dice6 size={20} />, title: `${bonus} free spins right away`, desc: "They land in your account the second you buy. No waiting.", highlight: true },
   { icon: <Zap size={20} />, title: "3x spin speed", desc: "Cases animate at triple speed. Opens way faster." },
   { icon: <Star size={20} />, title: "Plus badge on your profile", desc: "Shows up next to your name on the leaderboard, search, trades, and your profile page." },
   { icon: <Wallet size={20} />, title: "More ways to cash out", desc: "Unlock PayPal (min $10), Xbox Gift Cards, and PlayStation Gift Cards as withdrawal options." },
@@ -53,6 +53,8 @@ export default function PlusPage() {
     }
   }
 
+  const site = useSite()
+  const PLUS_PRICE = site.plus_price
   const alreadyPlus = user?.plus
 
   return (
@@ -61,11 +63,11 @@ export default function PlusPage() {
       <div className="flex items-center gap-3 mb-6">
         <img
           src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/OmegaCases%20Plus-l4Y0s1RZoFE6qYuGtIWUKCXNP7jTq1.webp"
-          alt="OmegaCases Plus"
+          alt={`${site.site_name} Plus`}
           className="w-14 h-14"
         />
         <div>
-          <h1 className="text-3xl font-extrabold leading-tight" style={{ color: PLUS_COLOR }}>OmegaCases Plus</h1>
+          <h1 className="text-3xl font-extrabold leading-tight" style={{ color: PLUS_COLOR }}>{site.site_name} Plus</h1>
           <p className="text-sm text-muted-foreground">One-time payment. Keeps forever.</p>
         </div>
       </div>
@@ -83,7 +85,7 @@ export default function PlusPage() {
         <Alert className="mb-4">
           <AlertDescription>
             <p className="font-bold text-green-600">You're in!</p>
-            <p className="text-sm">250 spins added. All Plus perks are now active.</p>
+            <p className="text-sm">{site.plus_bonus_cases} spins added. All Plus perks are now active.</p>
           </AlertDescription>
         </Alert>
       )}
@@ -93,7 +95,7 @@ export default function PlusPage() {
         <div className="px-4 py-3" style={{ backgroundColor: PLUS_COLOR }}>
           <p className="font-bold text-white">What you get</p>
         </div>
-        {BENEFITS.map((b, i) => (
+        {benefits(site.plus_bonus_cases).map((b, i) => (
           <div key={i}>
             {i > 0 && <Separator />}
             <div className={`flex items-start gap-3 px-4 py-3 ${b.highlight ? "bg-amber-50 dark:bg-amber-950/20" : ""}`}>
@@ -119,7 +121,7 @@ export default function PlusPage() {
       {!alreadyPlus && (
         <div>
           <div className="flex items-baseline gap-2 mb-1">
-            <span className="text-4xl font-extrabold" style={{ color: PLUS_COLOR }}>$2.99</span>
+            <span className="text-4xl font-extrabold" style={{ color: PLUS_COLOR }}>${PLUS_PRICE.toFixed(2)}</span>
             <span className="text-sm text-muted-foreground">one-time, from your balance</span>
           </div>
           <p className="text-sm text-muted-foreground mb-4">No subscription. No renewals. Just pay once and it&apos;s yours.</p>
@@ -129,7 +131,7 @@ export default function PlusPage() {
             </Button>
           ) : (
             <Button className="gap-2 font-bold" style={{ backgroundColor: PLUS_COLOR }} onClick={() => { setError(""); setConfirmOpen(true) }}>
-              <Crown size={16} /> Get Plus — $2.99
+              <Crown size={16} /> Get Plus — ${PLUS_PRICE.toFixed(2)}
             </Button>
           )}
           <p className="text-xs text-muted-foreground mt-2">
@@ -153,13 +155,13 @@ export default function PlusPage() {
       <Dialog open={confirmOpen} onOpenChange={(v) => !buying && setConfirmOpen(v)}>
         <DialogContent className="sm:max-w-xs">
           <DialogHeader>
-            <DialogTitle className="font-bold">Buy OmegaCases Plus?</DialogTitle>
+            <DialogTitle className="font-bold">Buy {site.site_name} Plus?</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-2">
-            <p className="text-sm"><strong>$2.99</strong> will be taken from your balance. This can&apos;t be undone.</p>
+            <p className="text-sm"><strong>${PLUS_PRICE.toFixed(2)}</strong> will be taken from your balance. This can&apos;t be undone.</p>
             <div className="p-3 rounded-lg border text-sm flex flex-col gap-1" style={{ backgroundColor: "#fffbeb", borderColor: PLUS_COLOR + "44" }}>
               <span>Balance: <strong>${Number(user?.balance ?? 0).toFixed(2)}</strong></span>
-              <span>Cost: <strong style={{ color: PLUS_COLOR }}>-$2.99</strong></span>
+              <span>Cost: <strong style={{ color: PLUS_COLOR }}>-${PLUS_PRICE.toFixed(2)}</strong></span>
               <Separator className="my-0.5" />
               <span className="font-bold">After: ${Math.max(0, Number(user?.balance ?? 0) - PLUS_PRICE).toFixed(2)}</span>
             </div>
@@ -174,7 +176,7 @@ export default function PlusPage() {
               disabled={buying || (user ? Number(user.balance) < PLUS_PRICE : true)}
             >
               {buying ? <Loader2 size={14} className="animate-spin" /> : <LockOpen size={14} />}
-              {buying ? "Processing..." : "Confirm — $2.99"}
+              {buying ? "Processing..." : `Confirm — $${PLUS_PRICE.toFixed(2)}`}
             </Button>
           </DialogFooter>
         </DialogContent>

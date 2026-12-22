@@ -10,6 +10,7 @@ import { mining, sweepPools } from "./routes/mining"
 import { payments, sweepDeposits } from "./routes/money"
 import { social } from "./routes/social"
 import { insights } from "./routes/insights"
+import { site } from "./routes/site"
 import { support } from "./routes/support"
 
 export { Hub } from "./hub"
@@ -23,7 +24,7 @@ app.use("/api/*", async (c, next) => {
 })
 
 app.route("/api/auth", authRoutes)
-for (const routes of [games, market, social, mining, payments, developer, account, admin, support, insights]) app.route("/api", routes)
+for (const routes of [games, market, social, mining, payments, developer, account, admin, support, insights, site]) app.route("/api", routes)
 
 // realtime; signed-in browsers pass their token as a WebSocket subprotocol, never in the URL
 app.get("/ws", async (c) => {

@@ -1,5 +1,7 @@
 import { adminOnly } from "../auth"
 import { all, body, hub, json, live, need, notify, one, q, router, run, setSetting, setting } from "../lib"
+import { config } from "../config"
+import { FIELD, FIELDS, checkField } from "../../shared/settings"
 import { apiKey, selfTest } from "../tatum"
 import { knownCoin, validAddress } from "../../shared/crypto"
 import { saveImage } from "./social"
@@ -81,9 +83,19 @@ admin.get("/admin/users", adminOnly, async (c) => json(await all(c.env.DB,
 /** Ban / unban, or set a new password for someone who forgot theirs */
 admin.patch("/admin/users/:id", adminOnly, async (c) => {
   const db = c.env.DB
-  const { banned, password } = await body(c)
-  const user = await one(db, "SELECT id, admin FROM users WHERE id = ?", c.req.param("id"))
+  const b = await body(c)
+  const { banned, password } = b
+  const user = await one(db, "SELECT id, admin, banned FROM users WHERE id = ?", c.req.param("id"))
   need(user, 404, "User not found")
+  if (typeof b.admin === "boolean") {
+    need(!c.var.user.via_key, 403, "Admins can only be changed from the website")
+    need(user.id !== c.var.user.id, 400, "You can't change your own admin status")
+    const owner = await one(db, "SELECT id FROM users WHERE admin = 1 ORDER BY created_at LIMIT 1")
+    need(user.id !== owner?.id, 403, "The first admin can't be demoted")
+    need(!b.admin || !user.banned, 400, "Unban them first")
+    await run(db, "UPDATE users SET admin = ? WHERE id = ?", b.admin ? 1 : 0, user.id)
+    return json({ success: true })
+  }
   need(!user.admin || user.id === c.var.user.id, 403, "You cannot change another admin")
   if (typeof banned === "boolean") {
     need(user.id !== c.var.user.id, 400, "You cannot ban yourself")
@@ -222,5 +234,27 @@ admin.post("/admin/payments/key", adminOnly, async (c) => {
   }
   need(/^[\w.\-]{8,200}$/.test(key), 400, "That doesn't look like a Tatum API key")
   await setSetting(c.env.DB, "tatum_api_key", key).run()
+  return json({ success: true })
+})
+
+/** Everything editable on the Site tab. Secrets are never sent back, only whether they are set. */
+admin.get("/admin/config", adminOnly, async (c) => {
+  const secrets: Record<string, { set: boolean; hint: string | null }> = {}
+  for (const f of FIELDS.filter((f) => f.type === "secret")) {
+    const saved = (await setting<string>(c.env.DB, f.key, "")) || (f.key === "discord_webhook_url" ? c.env.DISCORD_WEBHOOK_URL ?? "" : "")
+    secrets[f.key] = { set: !!saved, hint: saved ? "••••" + saved.slice(-4) : null }
+  }
+  return json({ values: await config(c.env.DB), secrets })
+})
+
+admin.post("/admin/config", adminOnly, async (c) => {
+  const { key, value } = await body(c)
+  const field = FIELD[key]
+  need(field, 400, "Unknown setting")
+  if (field.type === "secret") need(!c.var.user.via_key, 403, "This can only be changed from the website")
+  const checked = checkField(field, value)
+  need(checked.error === undefined, 400, checked.error ?? "")
+  if (field.type === "secret" && checked.value === "") await run(c.env.DB, "DELETE FROM game_settings WHERE key = ?", key)
+  else await setSetting(c.env.DB, key, checked.value).run()
   return json({ success: true })
 })

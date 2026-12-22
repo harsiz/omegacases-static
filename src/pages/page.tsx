@@ -1,5 +1,6 @@
 "use client";
 
+import { useSite, BrandName } from "@/lib/site"
 import { Link as NextLink } from "@/lib/router"
 import { Package, Store, ArrowRight, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ const RARITIES = [
 // Shared spring used everywhere — snappy, Emil-style
 
 export default function HomePage() {
+  const site = useSite()
   const { user } = useAuth();
 
   return (
@@ -32,31 +34,26 @@ export default function HomePage() {
 
         <div className="relative max-w-3xl mx-auto animate-in fade-in slide-in-from-bottom-3 duration-500">
           {/* Logo — centered + spring entrance */}
-          <img
-            src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/omegacrate_logo-tJzRwAfwpZAQEkJOSjQGI93l5hRU06.png"
-            alt="OmegaCases"
-            className="w-20 h-20 md:w-28 md:h-28 block mx-auto mb-5 drop-shadow-xl"
-          />
+          <img src={site.logo_url} alt={site.site_name} className="w-20 h-20 md:w-28 md:h-28 block mx-auto mb-5 drop-shadow-xl object-contain" />
 
           <NextLink href="/stats" className="inline-flex items-center gap-1.5 mb-4 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-bold text-primary hover:bg-primary/20">
-            v{VERSION} · Save your Tatum key right in Admin → Settings <ChevronRight size={12} />
+            v{VERSION} · Edit almost everything from Admin → Site <ChevronRight size={12} />
           </NextLink>
 
           {/* Heading */}
           <h1
             className="text-4xl sm:text-5xl md:text-6xl font-bold mb-4 leading-tight tracking-tight"
           >
-            OmegaCases.
+            {site.site_name}.
             <br />
-            <span className="text-primary">Trade. Profit. Repeat.</span>
+            <span className="text-primary">{site.site_tagline}</span>
           </h1>
 
           {/* Subtext */}
           <p
             className="text-base md:text-lg text-muted-foreground mb-8 max-w-xl mx-auto leading-relaxed"
           >
-            OmegaCases is a case-opening website where you try your luck, open
-            cases, and trade them between players.
+            {site.site_description}
             Marketplace buys are covered by buyer protection.
           </p>
 

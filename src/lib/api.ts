@@ -1,7 +1,7 @@
 // Data already loaded is reused between pages. It is dropped as soon as anything changes: after our own
 // writes, and on every live event (the server announces other people's changes too).
 // Reads with side effects (messages, support, notifications) and time-based ones are never reused.
-const REUSABLE = /^\/api\/(admin\/(items|settings)|items\/|inventory\/|listings|sales|leaderboard|stats|portfolio|battles|trades|users|search|rolls|cases\/prices|banner)/
+const REUSABLE = /^\/api\/(admin\/(items|settings)|items\/|inventory\/|listings|sales|leaderboard|stats|portfolio|battles|trades|users|search|rolls|cases\/prices|banner|site)/
 const cache = new Map<string, { at: number; res: Promise<Response> }>()
 let offline = false
 

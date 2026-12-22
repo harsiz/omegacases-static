@@ -1,5 +1,6 @@
 "use client"
 
+import { useSite, BrandName } from "@/lib/site"
 import { Link as NextLink } from "@/lib/router"
 import { Mail, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -8,6 +9,7 @@ import { openSupport } from "@/components/support-widget"
 import { VERSION } from "@/lib/version"
 
 export default function Footer() {
+  const site = useSite()
   return (
     <footer className="border-t border-border/40 bg-card/30 mt-auto">
       <div className="max-w-5xl mx-auto px-4 py-8">
@@ -16,13 +18,9 @@ export default function Footer() {
           {/* Left — logo + copyright */}
           <div className="flex flex-col items-center sm:items-start gap-1.5">
             <div className="flex items-center gap-2">
-              <img
-                src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/omegacrate_logo-tJzRwAfwpZAQEkJOSjQGI93l5hRU06.png"
-                alt="OmegaCases"
-                className="w-6 h-6"
-              />
+              <img src={site.logo_url} alt={site.site_name} className="w-6 h-6 object-contain" />
               <span className="text-sm font-bold">
-                Omega<span className="text-primary">Cases</span>
+                <BrandName name={site.site_name} />
               </span>
               {/* version tag */}
               <span className="inline-flex items-center gap-1 bg-primary/15 border border-primary/25 text-primary text-[0.6rem] font-bold rounded-full px-2 py-0.5">
@@ -31,7 +29,7 @@ export default function Footer() {
               </span>
             </div>
             <p className="text-xs text-muted-foreground">
-              © 2026 OmegaCases. All rights reserved.
+              © {new Date().getFullYear()} {site.site_name}. All rights reserved.
             </p>
           </div>
 

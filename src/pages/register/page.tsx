@@ -1,5 +1,6 @@
 "use client"
 
+import { useSite, BrandName } from "@/lib/site"
 import { useState } from "react"
 import { Link as NextLink } from "@/lib/router"
 import { useRouter } from "@/lib/router"
@@ -13,6 +14,7 @@ import { Separator } from "@/components/ui/separator"
 import { useAuth } from "@/lib/auth-context"
 
 export default function RegisterPage() {
+  const site = useSite()
   const { register } = useAuth()
   const router = useRouter()
   const [username, setUsername] = useState("")
@@ -36,12 +38,9 @@ export default function RegisterPage() {
   return (
     <div className="max-w-sm mx-auto px-4 py-16">
       <div className="text-center mb-6">
-        <img
-          src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/omegacrate_logo-tJzRwAfwpZAQEkJOSjQGI93l5hRU06.png"
-          alt="OmegaCases"
-          className="w-16 h-16 mx-auto mb-3"
-        />
+        <img src={site.logo_url} alt={site.site_name} className="w-16 h-16 mx-auto mb-3 object-contain" />
         <h1 className="text-2xl font-bold">Create Account</h1>
+        {!site.registration_open && <p className="mt-2 text-sm text-destructive">New sign-ups are closed right now.</p>}
       </div>
       <Card>
         <CardContent className="p-6">

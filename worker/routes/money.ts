@@ -2,10 +2,9 @@
 import { knownCoin, validAddress } from "../../shared/crypto"
 import { auth } from "../auth"
 import { all, body, discord, hub, json, money as amountOf, need, one, q, router, run, setting, safeUser, type Env, type User } from "../lib"
+import { config } from "../config"
 import { COINS, UNIT, apiKey, incoming, isCoin, usdRate, type Coin } from "../tatum"
 
-const PLUS_PRICE = 2.99
-const PLUS_BONUS_CASES = 250
 /** How long a deposit keeps being matched, and how long its locked price is shown as valid */
 const MATCH_MS = 3 * 3600_000
 const VALID_MINUTES = 60
@@ -34,7 +33,8 @@ payments.post("/payments/deposit", auth, async (c) => {
   need(!(await paused(db, "deposits")), 503, "Deposits are temporarily paused. Please check back soon.")
   const b = await body(c)
   const amount = amountOf(b.amount)
-  need(amount >= 1, 400, "Minimum deposit is $1.00")
+  const cfg = await config(db)
+  need(amount >= cfg.deposit_min, 400, `Minimum deposit is $${cfg.deposit_min.toFixed(2)}`)
   const coin = String(b.currency ?? "").toUpperCase()
   need(isCoin(coin), 400, "Unsupported currency")
   const address = (await receiving(db))[coin]
@@ -137,8 +137,10 @@ payments.post("/payments/withdraw", auth, async (c) => {
   need(knownCoin(crypto), 400, "Pick a cryptocurrency from the list")
   need(wallet, 400, "Wallet address is required")
   need(validAddress(crypto, wallet), 400, `That doesn't look like a valid ${crypto} address. Check it and try again.`)
-  need(amount >= 3, 400, "Minimum withdrawal is $3.00")
-  const fee = Math.round(amount * 5) / 100
+  const cfg = await config(c.env.DB)
+  need(cfg.withdraw_crypto, 403, "Crypto withdrawals are turned off")
+  need(amount >= cfg.withdrawal_min, 400, `Minimum withdrawal is $${cfg.withdrawal_min.toFixed(2)}`)
+  const fee = Math.round(amount * cfg.withdrawal_fee_pct) / 100
   await withdraw(c.env.DB, c.var.user, amount, fee, crypto, wallet)
   discord(c, "New withdrawal request", [["User", c.var.user.username], ["Crypto", crypto], ["Net payout", `$${(amount - fee).toFixed(2)}`], ["Wallet", wallet]])
   return json({ success: true, fee, net: amount - fee })
@@ -168,7 +170,9 @@ const validEmail = (e: unknown) => {
 
 payments.post("/payments/withdraw-giftcard", auth, async (c) => {
   const b = await body(c)
-  need([10, 20].includes(Number(b.amount)), 400, "Invalid gift card amount. Choose $10 or $20.")
+  const cfg = await config(c.env.DB)
+  need(cfg.withdraw_giftcard, 403, "Gift cards are turned off")
+  need(cfg.giftcard_amounts.includes(Number(b.amount)), 400, `Choose one of: $${cfg.giftcard_amounts.join(", $")}`)
   need(["apple", "googleplay"].includes(b.gc_type), 400, "Invalid gift card type")
   const email = validEmail(b.email)
   await withdraw(c.env.DB, c.var.user, Number(b.amount), 0, `giftcard_${b.gc_type}`, email)
@@ -180,9 +184,11 @@ payments.post("/payments/withdraw-plus", auth, async (c) => {
   const b = await body(c)
   need(c.var.user.plus, 403, "OmegaCases Plus required")
   const amount = amountOf(b.amount)
-  const minimum: Record<string, number> = { paypal: 10, xbox: 25, playstation: 25 }
-  need(Object.hasOwn(minimum, b.method), 400, "Invalid method")
-  need(amount >= minimum[b.method], 400, `Minimum is $${minimum[b.method]}.00`)
+  const cfg = await config(c.env.DB)
+  need(["paypal", "xbox", "playstation"].includes(b.method), 400, "Invalid method")
+  need(cfg[`withdraw_${b.method}`], 403, "That method is turned off")
+  if (b.method === "paypal") need(amount >= cfg.paypal_min, 400, `Minimum is $${cfg.paypal_min.toFixed(2)}`)
+  else need(cfg.console_amounts.includes(amount), 400, `Choose one of: $${cfg.console_amounts.join(", $")}`)
   const email = validEmail(b.email)
   await withdraw(c.env.DB, c.var.user, amount, 0, b.method, email)
   discord(c, "New Plus withdrawal request", [["User", c.var.user.username], ["Method", b.method], ["Amount", `$${amount}`], ["Email", email]])
@@ -191,9 +197,10 @@ payments.post("/payments/withdraw-plus", auth, async (c) => {
 
 payments.post("/plus/buy", auth, async (c) => {
   need(!c.var.user.plus, 400, "You already have OmegaCases Plus")
+  const cfg = await config(c.env.DB)
   const user = await one<User>(c.env.DB,
     "UPDATE users SET plus = 1, balance = ROUND(balance - ?1, 2), cases_remaining = cases_remaining + ?2 WHERE id = ?3 AND plus = 0 AND balance >= ?1 RETURNING *",
-    PLUS_PRICE, PLUS_BONUS_CASES, c.var.user.id)
-  need(user, 400, "Insufficient balance. You need $2.99.")
+    cfg.plus_price, cfg.plus_bonus_cases, c.var.user.id)
+  need(user, 400, `Insufficient balance. You need $${cfg.plus_price.toFixed(2)}.`)
   return json({ user: safeUser(user) })
 })

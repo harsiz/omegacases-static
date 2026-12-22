@@ -102,9 +102,10 @@ export function live(c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown
 export const hub = (env: Env) => env.HUB.get(env.HUB.idFromName("main"))
 
 export function discord(c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): void } }, content: string, fields: [string, string][] = []) {
-  const url = c.env.DISCORD_WEBHOOK_URL
-  if (!url) return
-  c.executionCtx.waitUntil(fetch(url, {
+  c.executionCtx.waitUntil((async () => {
+    const url = c.env.DISCORD_WEBHOOK_URL || (await setting<string>(c.env.DB, "discord_webhook_url", ""))
+    if (!url) return
+    await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -112,5 +113,6 @@ export function discord(c: { env: Env; executionCtx: { waitUntil(p: Promise<unkn
       allowed_mentions: { parse: [] },
       embeds: fields.length ? [{ color: 0x43a047, fields: fields.map(([name, value]) => ({ name, value: value.slice(0, 900) || "-" })) }] : undefined,
     }),
-  }).catch(() => {}))
+    })
+  })().catch(() => {}))
 }

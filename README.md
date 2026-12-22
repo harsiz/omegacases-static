@@ -38,9 +38,10 @@ Sign in with your admin account and open `/admin` (for example `https://your-sit
 | **Add Item** | Upload a picture and add a new item to the cases. |
 | **Settings** | Buyer protection fee, case prices, maximum listing prices, the banner at the top, pause payments. |
 | **Overview** | Player and money totals, withdrawal requests, the daily free case. |
-| **Players** | Give money or cases, take items out of someone's inventory, reset a forgotten password, ban someone. |
+| **Players** | Give money or cases, take items out of someone's inventory, reset a forgotten password, ban someone, make or remove admins. |
+| **Site** | Everything else you may want to change, with no code: the site name, logo, colour and wording; whether new people can sign up; deposit, withdrawal and Plus prices and limits; which withdrawal methods exist and their amounts; the words hidden in chat; and a Discord alert link. Each setting saves on its own. |
 
-The site starts with six example items. Disable them once you have added your own.
+The site starts with six example items. Press "remove from cases" on them once you have added your own.
 
 **Support chat:** players write to you from the round button in the bottom-right corner. When you are signed in as admin, new
 messages pop open there and you reply in place.
