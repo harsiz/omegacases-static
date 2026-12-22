@@ -373,9 +373,13 @@ export default function Navbar() {
           </nav>
 
           {/* Search — grows to fill center space */}
-          <div className="flex-1 min-w-0 max-w-xs hidden md:block">
+          <div className="flex-1 min-w-0 max-w-xs hidden xl:block">
             <SearchBar />
           </div>
+          {/* no room for the box on smaller screens, so link to the search page */}
+          <NextLink href="/search" aria-label="Search" title="Search" className="hidden md:flex xl:hidden shrink-0 p-1.5 text-muted-foreground hover:text-foreground">
+            <Search size={15} />
+          </NextLink>
 
           {/* Right side */}
           <div className="flex items-center gap-1.5 ml-auto shrink-0">

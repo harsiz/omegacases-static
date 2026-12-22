@@ -39,7 +39,7 @@ export default function HomePage() {
           />
 
           <NextLink href="/stats" className="inline-flex items-center gap-1.5 mb-4 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-bold text-primary hover:bg-primary/20">
-            v{VERSION} · Portfolio, item stats and live support <ChevronRight size={12} />
+            v{VERSION} · Zites buy cases, Tatum deposits, safer withdrawals <ChevronRight size={12} />
           </NextLink>
 
           {/* Heading */}

@@ -7,7 +7,23 @@ export const SPIN_MS = 5500
 const DEFAULT_PRICES = [{ qty: 10, price: 0.39 }, { qty: 100, price: 2.99 }, { qty: 1000, price: 9.99 }]
 const casePrices = (db: D1Database) => setting(db, "case_prices", DEFAULT_PRICES)
 
+const zitesCasePrice = (db: D1Database) => setting(db, "zites_case_price", 1)
+
 export const games = router()
+
+games.get("/cases/zites-price", async (c) => json({ price: await zitesCasePrice(c.env.DB) }))
+
+/** Spend Zites (earned by mining or bought on the exchange) on cases */
+games.post("/cases/buy-zites", auth, async (c) => {
+  const qty = Math.floor(Number((await body(c)).qty))
+  need(qty >= 1 && qty <= 1000, 400, "Choose between 1 and 1000 cases")
+  const cost = Math.round(qty * (await zitesCasePrice(c.env.DB)) * 10000) / 10000
+  const row = await one(c.env.DB,
+    "UPDATE users SET zites_balance = ROUND(zites_balance - ?1, 4), cases_remaining = cases_remaining + ?2 WHERE id = ?3 AND zites_balance >= ?1 RETURNING zites_balance, cases_remaining",
+    cost, qty, c.var.user.id)
+  need(row, 402, "Not enough Zites")
+  return json({ zites_balance: row.zites_balance, cases_remaining: row.cases_remaining, cost })
+})
 
 games.get("/cases/prices", async (c) => json(await casePrices(c.env.DB)))
 

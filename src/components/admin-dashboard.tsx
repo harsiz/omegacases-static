@@ -69,6 +69,55 @@ export function Overview() {
   )
 }
 
+/** Where deposits go, what Zites can buy, and a check that Tatum works */
+export function PaymentSettings() {
+  const COINS = ["BTC", "LTC", "BCH"]
+  const [addresses, setAddresses] = useState<Record<string, string>>({})
+  const [zitesPrice, setZitesPrice] = useState("")
+  const [report, setReport] = useState<Record<string, string> | null>(null)
+  useEffect(() => {
+    get("/api/admin/settings").then((s) => {
+      if (!s) return
+      setAddresses(s.deposit_addresses ?? {})
+      setZitesPrice(String(s.zites_case_price ?? 1))
+    })
+  }, [])
+  const saveAddresses = async () => (await send("/api/admin/settings", "POST", { key: "deposit_addresses", value: addresses })) && alert("Saved")
+  const saveZites = async () => (await send("/api/admin/settings", "POST", { key: "zites_case_price", value: Number(zitesPrice) })) && alert("Saved")
+  const test = async () => { setReport(null); setReport(await get("/api/admin/payments/test") ?? { error: "Could not run the test" }) }
+  return (
+    <>
+      <div className={box}>
+        <h3 className="text-sm font-bold">Crypto deposits (Tatum)</h3>
+        <p className="text-xs text-muted-foreground">Paste your own wallet address for each coin you want to accept. Players pay an exact amount to it and the site credits them after 1 confirmation. Leave a coin empty to turn it off. Needs the <code>TATUM_API_KEY</code> secret (see the README).</p>
+        {COINS.map((coin) => (
+          <div key={coin} className="flex items-center gap-2">
+            <span className="w-10 text-sm font-semibold">{coin}</span>
+            <Input aria-label={`${coin} address`} placeholder={`Your ${coin} address`} value={addresses[coin] ?? ""} onChange={(e) => setAddresses({ ...addresses, [coin]: e.target.value.trim() })} />
+          </div>
+        ))}
+        <div className="flex gap-2">
+          <Button onClick={saveAddresses}>Save addresses</Button>
+          <Button variant="outline" onClick={test}>Test connection</Button>
+        </div>
+        {report && (
+          <ul className="text-xs flex flex-col gap-1">
+            {Object.entries(report).map(([k, v]) => <li key={k}><b>{k}</b>: {v}</li>)}
+          </ul>
+        )}
+      </div>
+      <div className={box}>
+        <h3 className="text-sm font-bold">Zites for cases</h3>
+        <p className="text-xs text-muted-foreground">How many Zites one case costs when a player spends Zites.</p>
+        <div className="flex gap-2">
+          <Input type="number" min={0.0001} step="any" className="w-28" aria-label="Zites per case" value={zitesPrice} onChange={(e) => setZitesPrice(e.target.value)} />
+          <Button onClick={saveZites} disabled={!Number(zitesPrice)}>Save</Button>
+        </div>
+      </div>
+    </>
+  )
+}
+
 /** The fee a buyer pays on top of a marketplace price */
 export function ProtectionSetting() {
   const [percent, setPercent] = useState("")
@@ -132,7 +181,52 @@ function GiveDialog({ target, onClose, onDone }: { target: { user: any; kind: "m
   )
 }
 
+/** A player's items, with buttons to take copies away */
+function ItemsDialog({ user, onClose }: { user: any; onClose: () => void }) {
+  const [groups, setGroups] = useState<{ id: string; name: string; count: number }[] | null>(null)
+  const [error, setError] = useState("")
+  const load = () => get(`/api/inventory/${user.id}`).then((d) => {
+    const by = new Map<string, { id: string; name: string; count: number }>()
+    for (const inv of d?.items ?? []) {
+      const g = by.get(inv.item_id) ?? { id: inv.item_id, name: inv.items?.name ?? "?", count: 0 }
+      g.count++
+      by.set(inv.item_id, g)
+    }
+    setGroups([...by.values()].sort((a, b) => a.name.localeCompare(b.name)))
+  })
+  useEffect(() => { load() }, [])
+  const remove = async (item_id: string, count: number | "all") => {
+    setError("")
+    const res = await api(`/api/admin/users/${user.id}/remove-items`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ item_id, count }) })
+    if (!res.ok) setError((await res.json()).error)
+    load()
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{user.username}'s items</DialogTitle>
+          <DialogDescription>Removed items are gone for good, along with their listings. Pending trades with them are cancelled.</DialogDescription>
+        </DialogHeader>
+        {groups === null ? <p className="text-sm text-muted-foreground">Loading…</p>
+          : groups.length === 0 ? <p className="text-sm text-muted-foreground">No items.</p>
+          : groups.map((g) => (
+            <div key={g.id} className="flex items-center justify-between gap-2 text-sm border-t border-border/50 pt-2">
+              <span><b>{g.name}</b> × {g.count}</span>
+              <span className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => remove(g.id, 1)}>Remove 1</Button>
+                {g.count > 1 && <Button size="sm" variant="destructive" onClick={() => remove(g.id, "all")}>Remove all</Button>}
+              </span>
+            </div>
+          ))}
+        {error && <p className="text-sm text-destructive">{error}</p>}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function Players() {
+  const [itemsOf, setItemsOf] = useState<any>(null)
   const [give, setGive] = useState<{ user: any; kind: "money" | "cases" } | null>(null)
   const [query, setQuery] = useState("")
   const [users, setUsers] = useState<any[]>([])
@@ -159,11 +253,13 @@ export function Players() {
           <span className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => setGive({ user: u, kind: "money" })}>Give money</Button>
             <Button size="sm" onClick={() => setGive({ user: u, kind: "cases" })}>Give cases</Button>
+            <Button size="sm" variant="outline" onClick={() => setItemsOf(u)}>Items</Button>
             <Button size="sm" variant="outline" onClick={() => reset(u)}>Reset password</Button>
             {!u.admin && <Button size="sm" variant="outline" onClick={() => ban(u)}>{u.banned ? "Unban" : "Ban"}</Button>}
           </span>
         </div>
       ))}
+      {itemsOf && <ItemsDialog user={itemsOf} onClose={() => setItemsOf(null)} />}
       {give && <GiveDialog target={give} onClose={() => setGive(null)} onDone={() => { setGive(null); load() }} />}
     </div>
   )
@@ -189,7 +285,7 @@ export function ItemControls({ item, onChange }: { item: any; onChange: () => vo
       <button onClick={() => edit("likelihood", "Drop weight")}>chance</button>
       <button onClick={() => edit("market_price", "Price")}>price</button>
       <button onClick={async () => (await send(`/api/admin/items/${item.id}`, "PATCH", { limited_time: !item.limited_time })) && onChange()}>
-        {item.limited_time ? "enable" : "disable"}
+        {item.limited_time ? "add to cases" : "remove from cases"}
       </button>
       <button className="text-destructive" onClick={askDelete}>delete</button>
       {doomed && (

@@ -1,13 +1,14 @@
-// Deposits (NOWPayments), withdrawals and OmegaCases Plus
-import { createHmac, timingSafeEqual } from "node:crypto"
+// Deposits (Tatum), withdrawals and OmegaCases Plus
+import { knownCoin, validAddress } from "../../shared/crypto"
 import { auth } from "../auth"
-import { body, discord, json, money as amountOf, need, one, q, router, run, setting, safeUser, type User } from "../lib"
+import { all, body, discord, hub, json, money as amountOf, need, one, q, router, run, setting, safeUser, type Env, type User } from "../lib"
+import { COINS, UNIT, incoming, isCoin, usdRate, type Coin } from "../tatum"
 
-const API = "https://api.nowpayments.io/v1"
-const PAID = ["finished", "confirmed"]
-const DEAD = ["failed", "refunded", "expired", "partially_paid"]
 const PLUS_PRICE = 2.99
 const PLUS_BONUS_CASES = 250
+/** How long a deposit keeps being matched, and how long its locked price is shown as valid */
+const MATCH_MS = 3 * 3600_000
+const VALID_MINUTES = 60
 
 export const payments = router()
 
@@ -16,80 +17,105 @@ async function paused(db: D1Database, kind: "deposits" | "withdrawals") {
   return p === true || p?.[kind] === true
 }
 
-/** Credit a pending deposit exactly once (the trigger on deposits aborts a second attempt) */
-async function credit(db: D1Database, deposit: any) {
-  await db.batch([
-    q(db, "UPDATE deposits SET status = 'confirmed' WHERE id = ?", deposit.id),
-    q(db, "UPDATE users SET balance = ROUND(balance + ?, 2) WHERE id = ?", deposit.amount_usd, deposit.user_id),
-  ])
-}
+const receiving = (db: D1Database) => setting<Partial<Record<Coin, string>>>(db, "deposit_addresses", {})
+
+payments.get("/payments/config", async (c) => {
+  const addresses = await receiving(c.env.DB)
+  const coins = c.env.TATUM_API_KEY ? Object.keys(COINS).filter((k) => addresses[k as Coin]) : []
+  return json({ enabled: coins.length > 0, coins })
+})
+
+const uriFor = (coin: Coin, address: string, amount: string) =>
+  coin === "BCH" ? address : `${COINS[coin]}:${address}?amount=${amount}`
 
 payments.post("/payments/deposit", auth, async (c) => {
   const db = c.env.DB
-  need(c.env.NOWPAYMENTS_API_KEY, 503, "Crypto deposits are not set up on this site")
+  need(c.env.TATUM_API_KEY, 503, "Crypto deposits are not set up on this site")
   need(!(await paused(db, "deposits")), 503, "Deposits are temporarily paused. Please check back soon.")
   const b = await body(c)
   const amount = amountOf(b.amount)
-  const currency = String(b.currency ?? "").toLowerCase()
-  need(/^[a-z0-9]{2,12}$/.test(currency), 400, "Invalid currency")
-  const orderId = `oc_${c.var.user.id}_${Date.now()}`
-  const res = await fetch(`${API}/payment`, {
-    method: "POST",
-    headers: { "x-api-key": c.env.NOWPAYMENTS_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      price_amount: amount,
-      price_currency: "usd",
-      pay_currency: currency,
-      order_id: orderId,
-      order_description: `OmegaCases deposit for ${c.var.user.username}`,
-      ipn_callback_url: `${new URL(c.req.url).origin}/api/payments/webhook`,
-    }),
+  need(amount >= 1, 400, "Minimum deposit is $1.00")
+  const coin = String(b.currency ?? "").toUpperCase()
+  need(isCoin(coin), 400, "Unsupported currency")
+  const address = (await receiving(db))[coin]
+  need(address, 503, `${coin} deposits are not set up on this site`)
+  const waiting = await one(db, "SELECT COUNT(*) AS n FROM deposits WHERE user_id = ? AND status = 'pending' AND created_at > ?",
+    c.var.user.id, new Date(Date.now() - MATCH_MS).toISOString())
+  need(waiting.n < 3, 429, "You already have deposits waiting. Finish or wait for them first.")
+
+  // the price is locked now; the exact amount (a few units more if needed) is what identifies this deposit
+  let units = Math.ceil((amount / (await usdRate(c.env, coin))) * UNIT)
+  const taken = new Set((await all(db, "SELECT pay_amount FROM deposits WHERE crypto = ? AND status = 'pending'", coin)).map((r) => r.pay_amount))
+  while (taken.has((units / UNIT).toFixed(8))) units++
+  const payAmount = (units / UNIT).toFixed(8)
+  const id = crypto.randomUUID()
+  await run(db,
+    "INSERT INTO deposits (id, user_id, payment_id, order_id, amount_usd, crypto, pay_address, pay_amount) VALUES (?1, ?2, ?1, ?1, ?3, ?4, ?5, ?6)",
+    id, c.var.user.id, amount, coin, address, payAmount)
+  discord(c, "New deposit started", [["User", c.var.user.username], ["Amount", `$${amount}`], ["Coin", coin]])
+  return json({
+    payment_id: id, pay_address: address, pay_amount: payAmount, pay_currency: coin,
+    uri: uriFor(coin, address, payAmount), valid_minutes: VALID_MINUTES,
   })
-  const data: any = await res.json()
-  need(res.ok, 502, data.message || "Payment creation failed")
-  await run(db, "INSERT INTO deposits (user_id, payment_id, order_id, amount_usd, crypto) VALUES (?, ?, ?, ?, ?)",
-    c.var.user.id, String(data.payment_id), orderId, amount, currency)
-  discord(c, "New deposit created", [["User", c.var.user.username], ["Amount", `$${amount}`], ["Currency", currency]])
-  return json({ payment_id: data.payment_id, pay_address: data.pay_address, pay_amount: data.pay_amount, pay_currency: data.pay_currency })
 })
 
-payments.get("/payments/status/:paymentId", auth, async (c) => {
-  need(c.env.NOWPAYMENTS_API_KEY, 503, "Crypto deposits are not set up on this site")
-  const id = c.req.param("paymentId")
-  const deposit = await one(c.env.DB, "SELECT * FROM deposits WHERE payment_id = ? AND user_id = ?", id, c.var.user.id)
-  need(deposit, 404, "Deposit not found")
-  if (deposit.status === "confirmed") return json({ status: "confirmed", terminal: true, already_confirmed: true })
-  const res = await fetch(`${API}/payment/${encodeURIComponent(id)}`, { headers: { "x-api-key": c.env.NOWPAYMENTS_API_KEY } })
-  need(res.ok, 502, "Failed to fetch payment status")
-  const status: string = ((await res.json()) as any).payment_status ?? "waiting"
-  if (!PAID.includes(status)) return json({ status, terminal: DEAD.includes(status) })
-  await credit(c.env.DB, deposit)
-  const user = await one(c.env.DB, "SELECT balance FROM users WHERE id = ?", deposit.user_id)
-  return json({ status: "confirmed", terminal: true, credited: deposit.amount_usd, new_balance: user.balance })
-})
+/** Credit a deposit exactly once (the trigger on deposits aborts a second attempt) */
+async function credit(env: Env, deposit: any, txId: string) {
+  await env.DB.batch([
+    q(env.DB, "UPDATE deposits SET status = 'confirmed', tx_id = ? WHERE id = ?", txId, deposit.id),
+    q(env.DB, "UPDATE users SET balance = ROUND(balance + ?, 2) WHERE id = ?", deposit.amount_usd, deposit.user_id),
+  ])
+}
 
-const sortKeys = (v: any): any =>
-  Array.isArray(v) ? v.map(sortKeys)
-    : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v
+export type DepositState = "waiting" | "confirming" | "confirmed" | "expired"
 
-payments.post("/payments/webhook", async (c) => {
-  const secret = c.env.NOWPAYMENTS_IPN_SECRET
-  need(secret, 503, "Webhook secret not configured")
-  const ipn = await body(c)
-  const expected = Buffer.from(createHmac("sha512", secret).update(JSON.stringify(sortKeys(ipn))).digest("hex"))
-  const received = Buffer.from(c.req.header("x-nowpayments-sig") ?? "")
-  // unsigned or badly signed callbacks are rejected: anyone can POST here
-  need(received.length === expected.length && timingSafeEqual(received, expected), 401, "Bad signature")
-  const deposit = await one(c.env.DB, "SELECT * FROM deposits WHERE payment_id = ?", String(ipn.payment_id))
-  if (deposit && deposit.status !== "confirmed") {
-    if (PAID.includes(ipn.payment_status)) {
-      await credit(c.env.DB, deposit)
-      discord(c, "Deposit confirmed", [["User ID", deposit.user_id], ["Credited", `$${deposit.amount_usd.toFixed(2)}`]])
-    } else if (ipn.payment_status === "partially_paid") {
-      discord(c, "Partial payment: not credited, check it by hand", [["User ID", deposit.user_id], ["Payment", String(ipn.payment_id)]])
+/** Look for payments matching these pending deposits (one Tatum call per address) and credit the confirmed ones */
+export async function matchDeposits(env: Env, deposits: any[], ctx: { waitUntil(p: Promise<unknown>): void }) {
+  const states = new Map<string, DepositState>()
+  const byAddress = new Map<string, any[]>()
+  for (const d of deposits) {
+    if (Date.now() - Date.parse(d.created_at) > MATCH_MS) {
+      await run(env.DB, "UPDATE deposits SET status = 'failed' WHERE id = ? AND status = 'pending'", d.id)
+      states.set(d.id, "expired")
+    } else {
+      const key = `${d.crypto}|${d.pay_address}`
+      byAddress.set(key, [...(byAddress.get(key) ?? []), d])
     }
   }
-  return json({ ok: true })
+  for (const [key, group] of byAddress) {
+    const [coin, address] = key.split("|") as [Coin, string]
+    const seen = await incoming(env, coin, address)
+    for (const d of group) {
+      const expected = Math.round(Number(d.pay_amount) * UNIT)
+      const created = Date.parse(d.created_at)
+      const hit = seen.find((t) => t.units === expected && (t.at === null || t.at >= created - 5 * 60_000))
+      if (!hit) { states.set(d.id, "waiting"); continue }
+      if (!hit.confirmed) { states.set(d.id, "confirming"); continue }
+      if (await one(env.DB, "SELECT 1 FROM deposits WHERE tx_id = ?", hit.txId)) { states.set(d.id, "waiting"); continue }
+      await credit(env, d, hit.txId)
+      states.set(d.id, "confirmed")
+      discord({ env, executionCtx: ctx }, "Deposit confirmed", [["User ID", d.user_id], ["Credited", `$${d.amount_usd.toFixed(2)}`], ["Coin", coin], ["Tx", hit.txId]])
+    }
+  }
+  return states
+}
+
+/** Cron: finish deposits whose owners closed the page */
+export async function sweepDeposits(env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
+  if (!env.TATUM_API_KEY) return
+  const pending = await all(env.DB, "SELECT * FROM deposits WHERE status = 'pending' AND pay_amount IS NOT NULL ORDER BY created_at LIMIT 30")
+  if (pending.length) await matchDeposits(env, pending, ctx)
+}
+
+payments.get("/payments/status/:paymentId", auth, async (c) => {
+  const deposit = await one(c.env.DB, "SELECT * FROM deposits WHERE id = ? AND user_id = ?", c.req.param("paymentId"), c.var.user.id)
+  need(deposit, 404, "Deposit not found")
+  if (deposit.status === "confirmed") return json({ status: "confirmed", terminal: true, already_confirmed: true })
+  if (deposit.status === "failed") return json({ status: "expired", terminal: true })
+  // at most one look at the blockchain every few seconds per deposit
+  if (!(await hub(c.env).allow(`deposit|${deposit.id}`, 1, 8_000))) return json({ status: "waiting", terminal: false })
+  const state = (await matchDeposits(c.env, [deposit], c.executionCtx)).get(deposit.id) ?? "waiting"
+  return json({ status: state, terminal: state === "confirmed" || state === "expired" })
 })
 
 /** Take money off the balance and log the request, atomically */
@@ -106,14 +132,32 @@ async function withdraw(db: D1Database, user: User, amount: number, fee: number,
 payments.post("/payments/withdraw", auth, async (c) => {
   const b = await body(c)
   const amount = amountOf(b.amount)
-  const crypto = String(b.crypto ?? "").slice(0, 12)
-  const wallet = String(b.wallet_address ?? "").trim().slice(0, 200)
-  need(crypto && wallet, 400, "Missing fields")
+  const crypto = String(b.crypto ?? "").toUpperCase()
+  const wallet = String(b.wallet_address ?? "").trim()
+  need(knownCoin(crypto), 400, "Pick a cryptocurrency from the list")
+  need(wallet, 400, "Wallet address is required")
+  need(validAddress(crypto, wallet), 400, `That doesn't look like a valid ${crypto} address. Check it and try again.`)
   need(amount >= 3, 400, "Minimum withdrawal is $3.00")
   const fee = Math.round(amount * 5) / 100
   await withdraw(c.env.DB, c.var.user, amount, fee, crypto, wallet)
   discord(c, "New withdrawal request", [["User", c.var.user.username], ["Crypto", crypto], ["Net payout", `$${(amount - fee).toFixed(2)}`], ["Wallet", wallet]])
   return json({ success: true, fee, net: amount - fee })
+})
+
+payments.get("/payments/withdrawals", auth, async (c) => json(await all(c.env.DB,
+  "SELECT id, amount_usd, fee_usd, net_usd, crypto, wallet_address, status, created_at FROM withdrawals WHERE user_id = ? ORDER BY created_at DESC LIMIT 20", c.var.user.id)))
+
+/** Cancel a request that hasn't been paid yet; the money comes straight back */
+payments.post("/payments/withdrawals/:id/cancel", auth, async (c) => {
+  const db = c.env.DB
+  const w = await one(db, "SELECT * FROM withdrawals WHERE id = ? AND user_id = ? AND status = 'pending'", c.req.param("id"), c.var.user.id)
+  need(w, 404, "That request is no longer pending")
+  // the trigger on withdrawals makes this run once, even if an admin pays it at the same moment
+  await db.batch([
+    q(db, "UPDATE withdrawals SET status = 'rejected' WHERE id = ?", w.id),
+    q(db, "UPDATE users SET balance = ROUND(balance + ?, 2) WHERE id = ?", w.amount_usd, w.user_id),
+  ])
+  return json({ success: true })
 })
 
 const validEmail = (e: unknown) => {

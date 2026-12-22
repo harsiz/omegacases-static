@@ -85,6 +85,19 @@ export default function ZitesPage() {
     fetchMyOrders()
   })
 
+  const [casePrice, setCasePrice] = useState(1)
+  const [caseQty, setCaseQty] = useState("10")
+  const [caseMessage, setCaseMessage] = useState<{ type: "success" | "error"; text: string } | null>(null)
+  useEffect(() => { api("/api/cases/zites-price").then((r) => r.json()).then((d) => setCasePrice(Number(d.price) || 1)) }, [])
+  const buyCases = async () => {
+    setCaseMessage(null)
+    const res = await api("/api/cases/buy-zites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ qty: Number(caseQty) }) })
+    const data = await res.json()
+    if (!res.ok) return setCaseMessage({ type: "error", text: data.error })
+    setCaseMessage({ type: "success", text: `Bought ${caseQty} cases for ${formatZites(Number(data.cost))} Zites` })
+    refreshUser?.()
+  }
+
   const refreshAll = () => { fetchStats(); fetchBook(); fetchTrades(); fetchMyOrders() }
 
   const chartData = useMemo(
@@ -160,6 +173,24 @@ export default function ZitesPage() {
           <RefreshCw size={13} /> Refresh
         </Button>
       </div>
+
+      {user && (
+        <Card className="bg-card/60 mb-5">
+          <CardContent className="p-4 flex flex-wrap items-end gap-3">
+            <div className="flex-1 min-w-[200px]">
+              <p className="font-bold text-sm">Spend Zites on cases</p>
+              <p className="text-xs text-muted-foreground">{formatZites(casePrice)} Zites per case. You have {formatZitesFull(Number(user.zites_balance))}.</p>
+            </div>
+            <div className="flex gap-2">
+              <Input type="number" min={1} max={1000} step={1} className="w-24" aria-label="Number of cases" value={caseQty} onChange={(e) => setCaseQty(e.target.value)} />
+              <Button onClick={buyCases} disabled={!Number(caseQty)}>Buy cases</Button>
+            </div>
+            {caseMessage && (
+              <Alert variant={caseMessage.type === "error" ? "destructive" : "default"} className="basis-full"><AlertDescription>{caseMessage.text}</AlertDescription></Alert>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Stats row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">

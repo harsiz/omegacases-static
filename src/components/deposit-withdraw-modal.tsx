@@ -48,7 +48,9 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
   const [depositAmount, setDepositAmount] = useState("")
   const [depositCrypto, setDepositCrypto] = useState("BTC")
   const [depositLoading, setDepositLoading] = useState(false)
-  const [depositResult, setDepositResult] = useState<{ payment_id: string | number; pay_address: string; pay_amount: number; pay_currency: string } | null>(null)
+  const [depositResult, setDepositResult] = useState<{ payment_id: string; pay_address: string; pay_amount: string; pay_currency: string; uri?: string; valid_minutes?: number } | null>(null)
+  const [config, setConfig] = useState<{ enabled: boolean; coins: string[] } | null>(null)
+  const [withdrawals, setWithdrawals] = useState<{ id: string; amount_usd: number; net_usd: number; crypto: string; wallet_address: string; status: string }[]>([])
   const [depositError, setDepositError] = useState("")
   const [pollStatus, setPollStatus] = useState<"waiting" | "confirming" | "confirmed" | "failed" | "expired">("waiting")
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -91,6 +93,23 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
   const [psError, setPsError] = useState("")
 
   const [withdrawMode, setWithdrawMode] = useState<"crypto" | "giftcard" | "paypal" | "xbox" | "playstation">("crypto")
+
+  const loadWithdrawals = () => api("/api/payments/withdrawals").then((r) => (r.ok ? r.json() : [])).then(setWithdrawals).catch(() => {})
+  useEffect(() => {
+    if (!open || !user) return
+    api("/api/payments/config").then((r) => r.json()).then((c) => {
+      setConfig(c)
+      if (c.coins?.length) setDepositCrypto((current: string) => (c.coins.includes(current) ? current : c.coins[0]))
+    }).catch(() => {})
+    loadWithdrawals()
+  }, [open, user?.id])
+
+  const cancelWithdrawal = async (id: string) => {
+    const res = await api(`/api/payments/withdrawals/${id}/cancel`, { method: "POST" })
+    if (!res.ok) setWithdrawError((await res.json()).error)
+    await refreshUser()
+    loadWithdrawals()
+  }
 
   useEffect(() => {
     if (!depositResult?.payment_id) return
@@ -149,7 +168,9 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Failed")
       setWithdrawSuccess(true)
+      setWithdrawAmount(""); setWithdrawWallet("")
       await refreshUser()
+      loadWithdrawals()
     } catch (e: any) { setWithdrawError(e.message) } finally { setWithdrawLoading(false) }
   }
 
@@ -259,7 +280,7 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {ACCEPTED_CRYPTOS.map((c) => (
+                  {(config?.coins ?? []).map((c) => (
                     <SelectItem key={c} value={c}>
                       <div className="flex items-center gap-2">
                         <img src={CRYPTO_LOGOS[c]} alt={c} className="w-5 h-5 object-contain" />
@@ -290,10 +311,10 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
                     <span className="text-xs font-semibold text-primary">Scan to pay</span>
                   </div>
                   <div className="bg-white p-3 rounded-lg border border-blue-200">
-                    <QRCodeSVG value={depositResult.pay_address} size={140} level="M" includeMargin={false} />
+                    <QRCodeSVG value={depositResult.uri ?? depositResult.pay_address} size={140} level="M" includeMargin={false} />
                   </div>
                 </div>
-                <Alert><AlertDescription>Balance will be credited automatically once confirmed on-chain.</AlertDescription></Alert>
+                <Alert><AlertDescription>Send exactly this amount in one payment. Deposits are matched by their exact amount, so a different amount can't be credited automatically. Valid for {depositResult.valid_minutes ?? 60} minutes, credited after 1 confirmation.</AlertDescription></Alert>
                 {pollStatus === "confirmed" ? (
                   <Alert><AlertDescription className="text-green-600 font-semibold">Payment confirmed! Your balance has been updated.</AlertDescription></Alert>
                 ) : pollStatus === "failed" || pollStatus === "expired" ? (
@@ -307,11 +328,14 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
               </div>
             )}
 
-            <Button onClick={handleDeposit} disabled={depositLoading} className="gap-2">
+            {config && !config.enabled && (
+              <Alert variant="destructive"><AlertDescription>Crypto deposits aren't set up on this site yet.</AlertDescription></Alert>
+            )}
+            <Button onClick={handleDeposit} disabled={depositLoading || !config?.enabled} className="gap-2">
               {depositLoading && <Loader2 size={14} className="animate-spin" />}
               {depositLoading ? "Generating..." : "Generate Wallet Address"}
             </Button>
-            <p className="text-xs text-muted-foreground">Accepted: {ACCEPTED_CRYPTOS.join(", ")} — more coming soon</p>
+            {config?.enabled && <p className="text-xs text-muted-foreground">Accepted: {config.coins.join(", ")}</p>}
           </TabsContent>
 
           {/* WITHDRAW */}
@@ -423,6 +447,23 @@ export default function DepositWithdrawModal({ open, onClose }: Props) {
                   {withdrawLoading ? "Submitting..." : "Request Withdrawal"}
                 </Button>
                 <p className="text-xs text-muted-foreground">5% fee on withdrawals. Processed manually by the team.</p>
+                {withdrawals.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <Label>Your requests</Label>
+                    {withdrawals.slice(0, 5).map((w) => (
+                      <div key={w.id} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2 text-xs">
+                        <span className="min-w-0">
+                          <b>${Number(w.net_usd).toFixed(2)}</b> {w.crypto} <span className="text-muted-foreground truncate">{w.wallet_address}</span>
+                        </span>
+                        {w.status === "pending" ? (
+                          <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => cancelWithdrawal(w.id)}>Cancel</Button>
+                        ) : (
+                          <span className="text-muted-foreground capitalize">{w.status === "rejected" ? "cancelled" : w.status}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </>
             )}
 

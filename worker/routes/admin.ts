@@ -1,10 +1,12 @@
 import { adminOnly } from "../auth"
-import { all, body, hub, json, live, need, notify, one, q, router, setSetting } from "../lib"
+import { all, body, hub, json, live, need, notify, one, q, router, setSetting, setting } from "../lib"
+import { selfTest } from "../tatum"
+import { knownCoin, validAddress } from "../../shared/crypto"
 import { saveImage } from "./social"
 
 export const admin = router()
 const RARITIES = ["Common", "Uncommon", "Rare", "Legendary", "Omega"]
-const SETTINGS = ["rarity_price_caps", "case_prices", "banner", "payments_paused", "daily_cases", "buyer_protection"]
+const SETTINGS = ["rarity_price_caps", "case_prices", "banner", "payments_paused", "daily_cases", "buyer_protection", "deposit_addresses", "zites_case_price"]
 
 // these three values are public (the shop and banner read them)
 admin.get("/admin/settings", async (c) => {
@@ -20,6 +22,14 @@ admin.post("/admin/settings", adminOnly, async (c) => {
   }
   if (key === "daily_cases") need(Number.isInteger(value) && value >= 0 && value <= 1000, 400, "Daily cases must be 0-1000")
   if (key === "buyer_protection") need(typeof value === "number" && value >= 0 && value <= 50, 400, "Buyer protection must be 0-50%")
+  if (key === "zites_case_price") need(typeof value === "number" && value > 0 && value <= 1_000_000, 400, "Zites per case must be above 0")
+  if (key === "deposit_addresses") {
+    need(value && typeof value === "object", 400, "Invalid addresses")
+    for (const [coin, address] of Object.entries<any>(value)) {
+      need(["BTC", "LTC", "BCH"].includes(coin) && knownCoin(coin), 400, `Deposits don't support ${coin}`)
+      need(address === "" || validAddress(coin, String(address)), 400, `That doesn't look like a valid ${coin} address`)
+    }
+  }
   await setSetting(c.env.DB, key, value).run()
   return json({ success: true })
 })
@@ -147,4 +157,49 @@ admin.delete("/admin/items/:id", adminOnly, async (c) => {
     q(db, "DELETE FROM items WHERE id = ?", id),
   ])
   return json({ success: true })
+})
+
+/** Take someone's listing off the market; the item stays in their inventory */
+admin.delete("/admin/listings/:id", adminOnly, async (c) => {
+  const db = c.env.DB
+  const listing = await one(db,
+    "SELECT l.*, i.name FROM listings l JOIN items i ON i.id = l.item_id WHERE l.id = ? AND l.status = 'active'", c.req.param("id"))
+  need(listing, 404, "Listing not found or no longer active")
+  await db.batch([
+    q(db, "UPDATE listings SET status = 'cancelled' WHERE id = ?", listing.id),
+    notify(db, listing.seller_id, "announcement", "Listing removed", `An admin removed your ${listing.name} listing. The item is still in your inventory.`),
+  ])
+  live(c, "notify", {}, listing.seller_id)
+  return json({ success: true })
+})
+
+/** Is the Tatum key set, and do the receiving addresses work? Run before real money is sent. */
+admin.get("/admin/payments/test", adminOnly, async (c) => {
+  if (!c.env.TATUM_API_KEY) return json({ key: "missing: add TATUM_API_KEY under Variables and Secrets" })
+  const addresses = await setting(c.env.DB, "deposit_addresses", {})
+  return json({ key: "set", ...(await selfTest(c.env, addresses)) })
+})
+
+/** Take items out of a player's inventory by hand. count = how many copies, or "all". */
+admin.post("/admin/users/:id/remove-items", adminOnly, async (c) => {
+  const db = c.env.DB
+  const { item_id, count } = await body(c)
+  const n = count === "all" ? 100000 : Math.floor(Number(count ?? 1))
+  need(item_id && n >= 1, 400, "Pick an item and how many to remove")
+  const user = await one(db, "SELECT id FROM users WHERE id = ?", c.req.param("id"))
+  need(user, 404, "User not found")
+  const item = await one(db, "SELECT name FROM items WHERE id = ?", item_id)
+  need(item, 404, "Item not found")
+  const pick = "SELECT id FROM inventory WHERE user_id = ?1 AND item_id = ?2 ORDER BY obtained_at DESC LIMIT ?3"
+  const owned = await one(db, "SELECT COUNT(*) AS n FROM (" + pick + ")", user.id, item_id, n)
+  need(owned.n > 0, 404, "They don't own that item")
+  await db.batch([
+    // pending trades must not survive with an item missing, and listings of it go with it
+    q(db, `UPDATE trades SET status = 'cancelled' WHERE status = 'pending' AND id IN
+           (SELECT trade_id FROM trade_items WHERE inventory_id IN (${pick}))`, user.id, item_id, n),
+    q(db, `DELETE FROM inventory WHERE id IN (${pick})`, user.id, item_id, n),
+    notify(db, user.id, "announcement", "Items removed", `An admin removed ${owned.n} ${item.name} from your inventory.`),
+  ])
+  live(c, "notify", {}, user.id)
+  return json({ success: true, removed: owned.n })
 })

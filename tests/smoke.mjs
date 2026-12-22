@@ -52,7 +52,10 @@ try {
   // security: no token, forged ids, non-admins
   await call("POST", "/api/cases/open", { user_id: b.user.id }, null, 401)
   await call("POST", "/api/admin/grant", { username: "bob", balance: 100, user_id: a.user.id }, B, 403)
-  await call("POST", "/api/payments/webhook", { payment_id: 1, payment_status: "finished" }, null, 503)
+  // deposits stay off until a Tatum key and addresses exist
+  assert.equal((await call("GET", "/api/payments/config")).enabled, false)
+  await call("POST", "/api/payments/deposit", { amount: 5, currency: "BTC" }, B, 503)
+  await call("POST", "/api/payments/webhook", {}, null, 404)
 
   await call("POST", "/api/admin/grant", { username: "bob", balance: 100 }, A2)
   await call("POST", "/api/cases/buy", { qty: 100 }, B)
@@ -106,7 +109,17 @@ try {
     await call("GET", path)
   }
   await call("GET", "/api/developer/apps", null, B)
-  await call("POST", "/api/payments/withdraw", { amount: 3, crypto: "BTC", wallet_address: "abc" }, A2)
+  await call("POST", "/api/payments/withdraw", { amount: 3, crypto: "BTC", wallet_address: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq" }, A2)
+  // withdrawals only go to real-looking addresses of listed coins, and can be cancelled while pending
+  await call("POST", "/api/payments/withdraw", { amount: 3, crypto: "BTC", wallet_address: "abc" }, A2, 400)
+  await call("POST", "/api/payments/withdraw", { amount: 3, crypto: "DOGE", wallet_address: "D8vFz4p1L37jdg47HXKtSrhAyHVwxaznWb" }, A2, 400)
+  await call("POST", "/api/admin/grant", { username: "alice", balance: 10 }, A2)
+  await call("POST", "/api/payments/withdraw", { amount: 3, crypto: "BTC", wallet_address: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq" }, A2)
+  const [mineW] = await call("GET", "/api/payments/withdrawals", null, A2)
+  const beforeCancel = await call("GET", `/api/users?id=${a.user.id}`)
+  await call("POST", `/api/payments/withdrawals/${mineW.id}/cancel`, {}, A2)
+  await call("POST", `/api/payments/withdrawals/${mineW.id}/cancel`, {}, A2, 404)
+  assert.equal((await call("GET", `/api/users?id=${a.user.id}`)).balance, Math.round((beforeCancel.balance + 3) * 100) / 100)
   // buyer protection: the buyer pays it on top, the site owner receives it
   await call("POST", "/api/admin/settings", { key: "buyer_protection", value: 99 }, A2, 400)
   await call("POST", "/api/admin/settings", { key: "buyer_protection", value: 10 }, A2)
@@ -144,6 +157,28 @@ try {
   await call("GET", "/api/portfolio", null, null, 401)
   const stats = await call("GET", "/api/stats")
   assert.ok(stats.totals.sales >= 3 && stats.items.reduce((n, i) => n + i.circulation, 0) === stats.totals.items_in_circulation)
+
+  // admins can pull a listing; the seller keeps the item
+  const [spare] = (await call("GET", `/api/inventory/${carol.user.id}`)).items
+  const pulled = await call("POST", "/api/listings", { inventory_id: spare.id, price: 0.01 }, C3)
+  await call("DELETE", `/api/admin/listings/${pulled.id}`, null, B, 403)
+  await call("DELETE", `/api/admin/listings/${pulled.id}`, null, A2)
+  await call("DELETE", `/api/admin/listings/${pulled.id}`, null, A2, 404)
+  assert.equal((await call("GET", "/api/listings")).total, 0)
+  assert.ok((await call("GET", `/api/inventory/${carol.user.id}`)).items.some((i) => i.id === spare.id))
+
+  // admins can take items out of an account; Zites buy cases
+  const items = (await call("GET", `/api/inventory/${carol.user.id}`)).items
+  await call("POST", `/api/admin/users/${carol.user.id}/remove-items`, { item_id: items[0].item_id }, C3, 403)
+  assert.equal((await call("POST", `/api/admin/users/${carol.user.id}/remove-items`, { item_id: items[0].item_id, count: "all" }, A2)).removed >= 1, true)
+  await call("POST", `/api/admin/users/${carol.user.id}/remove-items`, { item_id: items[0].item_id }, A2, 404)
+  assert.equal((await call("GET", "/api/cases/zites-price")).price, 1)
+  await call("POST", "/api/cases/buy-zites", { qty: 5 }, C3, 402)
+  assert.equal((await call("POST", "/api/cases/buy-zites", { qty: 5 }, B)).cost, 5)
+  await call("POST", "/api/admin/settings", { key: "zites_case_price", value: 0 }, A2, 400)
+  await call("POST", "/api/admin/settings", { key: "deposit_addresses", value: { BTC: "nonsense" } }, A2, 400)
+  await call("POST", "/api/admin/settings", { key: "deposit_addresses", value: { BTC: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq" } }, A2)
+  assert.match((await call("GET", "/api/admin/payments/test", null, A2)).key, /missing/)
 
   // support chat: private threads, admins answer
   await call("POST", "/api/support", { content: "" }, C3, 400)

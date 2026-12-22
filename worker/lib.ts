@@ -6,8 +6,7 @@ export type Env = {
   HUB: DurableObjectNamespace<Hub>
   ASSETS: Fetcher
   // all optional, set in the Cloudflare dashboard
-  NOWPAYMENTS_API_KEY?: string
-  NOWPAYMENTS_IPN_SECRET?: string
+  TATUM_API_KEY?: string
   DISCORD_WEBHOOK_URL?: string
 }
 
@@ -102,7 +101,7 @@ export function live(c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown
 }
 export const hub = (env: Env) => env.HUB.get(env.HUB.idFromName("main"))
 
-export function discord(c: C, content: string, fields: [string, string][] = []) {
+export function discord(c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): void } }, content: string, fields: [string, string][] = []) {
   const url = c.env.DISCORD_WEBHOOK_URL
   if (!url) return
   c.executionCtx.waitUntil(fetch(url, {

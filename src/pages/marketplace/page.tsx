@@ -5,11 +5,12 @@ import { withProtection } from "../../../shared/fees"
 
 import { useState, useEffect, useRef, useCallback } from "react"
 import { Link as NextLink } from "@/lib/router"
-import { Filter, Plus, ArrowLeft, Clock, Loader2, LayoutList, Pencil, Trash2, Timer, TrendingUp, TrendingDown } from "lucide-react"
+import { Filter, Plus, ArrowLeft, Clock, Loader2, LayoutList, Pencil, Trash2, Timer, TrendingUp, TrendingDown, MoreVertical } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -220,6 +221,13 @@ export default function MarketplacePage() {
   const [sellLoading, setSellLoading] = useState(false)
   const [sellError, setSellError] = useState("")
   const [sellSuccess, setSellSuccess] = useState(false)
+
+  const removeFromMarket = async (id: string) => {
+    const res = await api(`/api/admin/listings/${id}`, { method: "DELETE" })
+    if (!res.ok) return alert((await res.json()).error)
+    setListings((prev) => prev.filter((l) => l.id !== id))
+    setTotalListings((n) => n - 1)
+  }
 
   const fetchListings = useCallback(async (pageNum: number, replace: boolean) => {
     if (replace) setLoading(true)
@@ -445,10 +453,10 @@ export default function MarketplacePage() {
                   if (!item) return null
                   const color = RARITY_COLORS[item.rarity as Rarity]
                   return (
+                    <div key={listing.id} className="group relative">
                     <NextLink
-                      key={listing.id}
                       href={`/listing/${listing.id}`}
-                      className="border rounded-xl overflow-hidden hover:-translate-y-0.5 transition-all block"
+                      className="border rounded-xl overflow-hidden hover:-translate-y-0.5 transition-all block h-full"
                       style={{ borderColor: `${color}33` }}
                     >
                       <div className="relative">
@@ -457,7 +465,7 @@ export default function MarketplacePage() {
                           <TooltipProvider>
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <div className="absolute top-1.5 right-1.5 bg-black/60 rounded-full w-5 h-5 flex items-center justify-center">
+                                <div className="absolute top-1.5 left-1.5 bg-black/60 rounded-full w-5 h-5 flex items-center justify-center">
                                   <Clock size={11} className="text-yellow-300" />
                                 </div>
                               </TooltipTrigger>
@@ -491,6 +499,19 @@ export default function MarketplacePage() {
                         <p className="text-xs text-muted-foreground">by {listing.users?.username || "—"}</p>
                       </div>
                     </NextLink>
+                    {user?.admin && listing.status === "active" && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger aria-label="Admin options" className="absolute top-1.5 right-1.5 rounded-full bg-black/70 text-white w-7 h-7 flex items-center justify-center [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100">
+                          <MoreVertical size={15} />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="bg-popover">
+                          <DropdownMenuItem className="text-red-500 focus:text-red-500 cursor-pointer" onClick={() => removeFromMarket(listing.id)}>
+                            Remove From Market
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                    </div>
                   )
                 })}
               </div>
