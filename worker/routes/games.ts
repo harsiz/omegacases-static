@@ -1,7 +1,7 @@
 // Case buying / opening, the live rolls feed, and battles
 import { fairFloat, randomHex, rollItem, sha256Hex } from "../../shared/fair"
 import { auth } from "../auth"
-import { all, attach, body, json, live, need, one, q, router, setting, run, PUBLIC_USER, type C } from "../lib"
+import { IN_CASES, all, attach, body, json, live, need, one, q, router, setting, run, PUBLIC_USER, type C } from "../lib"
 
 export const SPIN_MS = 5500
 const DEFAULT_PRICES = [{ qty: 10, price: 0.39 }, { qty: 100, price: 2.99 }, { qty: 1000, price: 9.99 }]
@@ -41,7 +41,7 @@ games.post("/cases/buy", auth, async (c) => {
 export async function openCase(c: C, userId: string, rawSeed: unknown) {
   const db = c.env.DB
   const clientSeed = String(rawSeed ?? "").trim().slice(0, 64) || "omegacases"
-  const items = await all(db, "SELECT * FROM items WHERE limited_time = 0 AND likelihood > 0")
+  const items = await all(db, `SELECT * FROM items WHERE ${IN_CASES} AND likelihood > 0`)
   need(items.length, 500, "No items available")
 
   const serverSeed = randomHex(32)
@@ -167,7 +167,7 @@ games.post("/battles/:id/join", auth, async (c) => {
   // last player in: roll everything and settle in the same transaction
   const players: string[] = [battle.creator_id, ...slots.map((s) => (s === slot ? me.id : battle[s]))]
   const items = await all(db,
-    `SELECT id, likelihood, market_price FROM items WHERE limited_time = 0 AND likelihood > 0
+    `SELECT id, likelihood, market_price FROM items WHERE ${IN_CASES} AND likelihood > 0
      ${battle.exclusive ? "AND rarity IN ('Legendary','Omega')" : ""}`)
   need(items.length, 500, "No items available")
 

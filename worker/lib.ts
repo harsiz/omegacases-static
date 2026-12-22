@@ -54,6 +54,9 @@ export const q = (db: D1Database, sql: string, ...args: unknown[]) => db.prepare
 export const all = async <T = any>(db: D1Database, sql: string, ...args: unknown[]) =>
   (await q(db, sql, ...args).all<T>()).results
 export const one = <T = any>(db: D1Database, sql: string, ...args: unknown[]) => q(db, sql, ...args).first<T>()
+/** An item drops when it is switched on, or its start time has passed, and its end time has not */
+export const IN_CASES = "(limited_time = 0 OR available_from <= strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND (available_until IS NULL OR available_until > strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+
 export const run = (db: D1Database, sql: string, ...args: unknown[]) => q(db, sql, ...args).run()
 
 /** Replaces PostgREST style embeds: rows[i][as] = row of `table` whose id is rows[i][fk] */

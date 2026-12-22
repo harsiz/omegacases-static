@@ -141,8 +141,38 @@ admin.post("/admin/withdrawals/:id", adminOnly, async (c) => {
   return json({ success: true })
 })
 
+/** Moves items in and out of the cases when their start or end time has passed */
+export async function sweepItems(db: D1Database) {
+  const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+  await db.batch([
+    q(db, `UPDATE items SET limited_time = 0, available_from = NULL WHERE available_from IS NOT NULL AND available_from <= ${now}`),
+    q(db, `UPDATE items SET limited_time = 1, available_until = NULL WHERE available_until IS NOT NULL AND available_until <= ${now}`),
+  ])
+}
+
 admin.patch("/admin/items/:id", adminOnly, async (c) => {
   const b = await body(c)
+  // a time window: both ends are optional, null clears one
+  const when = (v: unknown, label: string) => {
+    if (v === null || v === "") return null
+    const t = Date.parse(String(v))
+    need(Number.isFinite(t), 400, `${label} is not a valid date`)
+    return new Date(t).toISOString()
+  }
+  const hasFrom = "available_from" in b, hasUntil = "available_until" in b
+  if (hasFrom || hasUntil) {
+    const cur = await one(c.env.DB, "SELECT available_from, available_until FROM items WHERE id = ?", c.req.param("id"))
+    need(cur, 404, "Item not found")
+    const from = hasFrom ? when(b.available_from, "Start") : cur.available_from
+    const until = hasUntil ? when(b.available_until, "End") : cur.available_until
+    need(!from || !until || until > from, 400, "The end must be after the start")
+    // waiting for its start time means it is out of the cases until then
+    await run(c.env.DB, "UPDATE items SET available_from = ?1, available_until = ?2, limited_time = CASE WHEN ?1 IS NOT NULL AND ?1 > strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 1 ELSE limited_time END WHERE id = ?3",
+      from, until, c.req.param("id"))
+    await sweepItems(c.env.DB)
+  }
+  if (b.limited_time === true) await run(c.env.DB, "UPDATE items SET available_from = NULL, available_until = NULL WHERE id = ?", c.req.param("id"))
+  if (b.limited_time === false) await run(c.env.DB, "UPDATE items SET available_from = NULL WHERE id = ?", c.req.param("id"))
   const num = (v: unknown) => (v === undefined || v === "" ? null : Number(v))
   const likelihood = num(b.likelihood), price = num(b.market_price)
   need((likelihood ?? 0) >= 0 && (price ?? 0) >= 0, 400, "Values cannot be negative")

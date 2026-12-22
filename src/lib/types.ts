@@ -23,6 +23,8 @@ export interface Item {
   market_price: number
   rap: number
   limited_time: boolean
+  available_from?: string | null
+  available_until?: string | null
   created_at: string
 }
 

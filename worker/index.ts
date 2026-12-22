@@ -8,6 +8,7 @@ import { games } from "./routes/games"
 import { market } from "./routes/market"
 import { mining, sweepPools } from "./routes/mining"
 import { payments, sweepDeposits } from "./routes/money"
+import { sweepItems } from "./routes/admin"
 import { social } from "./routes/social"
 import { insights } from "./routes/insights"
 import { site } from "./routes/site"
@@ -68,5 +69,5 @@ app.onError((err) => {
 
 export default {
   fetch: app.fetch,
-  scheduled: (_event: ScheduledController, env: Env, ctx: ExecutionContext) => ctx.waitUntil(Promise.all([sweepPools(env), sweepDeposits(env, ctx)])),
+  scheduled: (_event: ScheduledController, env: Env, ctx: ExecutionContext) => ctx.waitUntil(Promise.all([sweepPools(env), sweepDeposits(env, ctx), sweepItems(env.DB)])),
 } satisfies ExportedHandler<Env>

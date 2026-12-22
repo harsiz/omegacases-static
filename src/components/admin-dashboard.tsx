@@ -291,6 +291,37 @@ export function Players() {
   )
 }
 
+const localInput = (iso?: string | null) => (iso ? new Date(Date.parse(iso) - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "")
+const niceDate = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
+
+/** Pick when an item joins the cases and when it leaves again */
+function ScheduleDialog({ item, onClose, onDone }: { item: any; onClose: () => void; onDone: () => void }) {
+  const [from, setFrom] = useState(localInput(item.available_from))
+  const [until, setUntil] = useState(localInput(item.available_until))
+  const save = async (a: string, b: string) => {
+    const iso = (v: string) => (v ? new Date(v).toISOString() : null)
+    if (await send(`/api/admin/items/${item.id}`, "PATCH", { available_from: iso(a), available_until: iso(b) })) onDone()
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Limited time: {item.name}</DialogTitle>
+          <DialogDescription>Choose when it drops in cases. Leave a box empty for no limit. Times are in your own time zone. It leaves or joins the cases by itself, within a few minutes.</DialogDescription>
+        </DialogHeader>
+        <label className="text-sm font-semibold">Starts dropping</label>
+        <Input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <label className="text-sm font-semibold">Stops dropping</label>
+        <Input type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => save("", "")}>No limit</Button>
+          <Button onClick={() => save(from, until)}>Save</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** Small controls under each item in the admin item list */
 export function ItemControls({ item, onChange }: { item: any; onChange: () => void }) {
   const edit = async (field: "likelihood" | "market_price", label: string) => {
@@ -298,6 +329,7 @@ export function ItemControls({ item, onChange }: { item: any; onChange: () => vo
     if (value !== null && (await send(`/api/admin/items/${item.id}`, "PATCH", { [field]: value }))) onChange()
   }
   const [doomed, setDoomed] = useState<{ copies: number; owners: number } | null>(null)
+  const [scheduling, setScheduling] = useState(false)
   const askDelete = async () => {
     const usage = await get(`/api/admin/items/${item.id}/usage`)
     if (usage) setDoomed(usage)
@@ -313,7 +345,14 @@ export function ItemControls({ item, onChange }: { item: any; onChange: () => vo
       <button onClick={async () => (await send(`/api/admin/items/${item.id}`, "PATCH", { limited_time: !item.limited_time })) && onChange()}>
         {item.limited_time ? "add to cases" : "remove from cases"}
       </button>
+      <button onClick={() => setScheduling(true)}>schedule</button>
       <button className="text-destructive" onClick={askDelete}>delete</button>
+      {(item.available_from || item.available_until) && (
+        <span className="basis-full text-[0.6rem] no-underline text-yellow-500">
+          {item.available_from && `from ${niceDate(item.available_from)} `}{item.available_until && `until ${niceDate(item.available_until)}`}
+        </span>
+      )}
+      {scheduling && <ScheduleDialog item={item} onClose={() => setScheduling(false)} onDone={() => { setScheduling(false); onChange() }} />}
       {doomed && (
         <Dialog open onOpenChange={(open) => !open && setDoomed(null)}>
           <DialogContent className="sm:max-w-sm">

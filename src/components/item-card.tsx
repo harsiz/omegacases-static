@@ -34,7 +34,7 @@ export default function ItemCard({ item, size = "md", showPrice = false, onClick
             className="object-contain"
           />
         </div>
-        {item.limited_time && (
+        {(item.limited_time || item.available_until) && (
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -42,7 +42,11 @@ export default function ItemCard({ item, size = "md", showPrice = false, onClick
                   <Clock size={11} className="text-yellow-300" />
                 </div>
               </TooltipTrigger>
-              <TooltipContent>Limited time — not available in cases</TooltipContent>
+              <TooltipContent>
+                {item.limited_time
+                  ? item.available_from ? `Limited time — drops from ${new Date(item.available_from).toLocaleString()}` : "Limited time — not available in cases"
+                  : `Limited time — leaves the cases ${new Date(item.available_until!).toLocaleString()}`}
+              </TooltipContent>
             </Tooltip>
           </TooltipProvider>
         )}

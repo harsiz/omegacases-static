@@ -235,6 +235,21 @@ try {
   // deleting an item takes owned copies with it and cancels trades that included it
   const [owned] = (await call("GET", `/api/inventory/${b.user.id}`, null, B)).items
   await call("POST", "/api/trades", { receiver_id: a.user.id, sender_items: [owned.id] }, B)
+  // limited time: a window with a future start keeps the item out for now, a passed end takes it out, "no limit" clears it
+  const itemUrl = `/api/admin/items/${owned.item_id}`
+  const hour = 3_600_000
+  const iso = (ms) => new Date(Date.now() + ms).toISOString()
+  await call("PATCH", itemUrl, { available_until: iso(hour) }, B, 403)
+  await call("PATCH", itemUrl, { available_until: "soon" }, A2, 400)
+  await call("PATCH", itemUrl, { available_from: iso(2 * hour), available_until: iso(hour) }, A2, 400)
+  const waiting = await call("PATCH", itemUrl, { available_from: iso(hour) }, A2)
+  assert.equal(waiting.limited_time, true, "out of the cases until its start")
+  const open = await call("PATCH", itemUrl, { available_from: null, available_until: iso(hour) }, A2)
+  assert.ok(open.available_until && open.available_from === null)
+  await call("PATCH", itemUrl, { limited_time: false }, A2)
+  assert.equal((await call("PATCH", itemUrl, { available_until: iso(-1000) }, A2)).limited_time, true, "ended items leave the cases")
+  const cleared = await call("PATCH", itemUrl, { available_from: null, available_until: null, limited_time: false }, A2)
+  assert.deepEqual([cleared.limited_time, cleared.available_from, cleared.available_until], [false, null, null])
   assert.ok((await call("GET", `/api/admin/items/${owned.item_id}/usage`, null, A2)).copies > 0)
   await call("DELETE", `/api/admin/items/${owned.item_id}`, null, B, 403)
   await call("DELETE", `/api/admin/items/${owned.item_id}`, null, A2)
