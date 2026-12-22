@@ -1,6 +1,6 @@
 import { authRoutes, userFromToken } from "./auth"
 import { Fail, hub, json, live, one, router, type Env } from "./lib"
-import { mcp } from "./mcp"
+import { mcp, MCP_HELP } from "./mcp"
 import { account } from "./routes/account"
 import { admin } from "./routes/admin"
 import { developer } from "./routes/developer"
@@ -38,7 +38,7 @@ app.get("/ws", async (c) => {
 })
 
 app.post("/mcp", (c) => mcp(c, (req) => app.fetch(req, c.env, c.executionCtx)))
-app.get("/mcp", (c) => c.text("OmegaCases MCP server: POST JSON-RPC here with an API key", 405))
+app.get("/mcp", (c) => c.json({ ...MCP_HELP, connect: { ...MCP_HELP.connect, url: new URL("/mcp", c.req.url).href } }))
 
 app.get("/files/:id", async (c) => {
   const cache = (caches as unknown as { default: Cache }).default

@@ -37,7 +37,7 @@ export default function HomePage() {
           <img src={site.logo_url} alt={site.site_name} className="w-20 h-20 md:w-28 md:h-28 block mx-auto mb-5 drop-shadow-xl object-contain" />
 
           <NextLink href="/stats" className="inline-flex items-center gap-1.5 mb-4 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-bold text-primary hover:bg-primary/20">
-            v{VERSION} · Items can now be limited time, with a start and end date <ChevronRight size={12} />
+            v{VERSION} · AI agents made easy: copy-paste setup prompt in Admin → Settings <ChevronRight size={12} />
           </NextLink>
 
           {/* Heading */}

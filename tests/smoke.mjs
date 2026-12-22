@@ -225,6 +225,15 @@ try {
   assert.ok(names.includes("get_profile") && !names.includes("open_case") && !names.includes("admin_stats"))
   assert.equal((await rpc("tools/call", { name: "open_case", arguments: {} }, write)).result.isError, false)
   assert.ok((await rpc("tools/call", { name: "open_case", arguments: {} }, read)).error)
+  // friendly MCP: instructions, argument hints, readable errors, helpful GET
+  assert.match((await rpc("initialize", {}, write)).result.instructions, /OmegaCases/)
+  const sell = (await rpc("tools/list", {}, write)).result.tools.find((t) => t.name === "sell_item")
+  assert.ok(sell.inputSchema.properties.price.description && sell.inputSchema.required.includes("inventory_id"))
+  const missing = (await rpc("tools/call", { name: "sell_item", arguments: {} }, write)).result
+  assert.ok(missing.isError && /Missing "inventory_id"/.test(missing.content[0].text))
+  assert.match((await rpc("tools/call", { name: "admin_stats", arguments: {} }, write)).error.message, /admins only/)
+  assert.match((await rpc("tools/call", { name: "buy_listing", arguments: { listing_id: "x" } }, read)).error.message, /read-only/)
+  assert.ok((await call("GET", "/mcp", null, null)).connect.url.endsWith("/mcp"))
 
   // admin tools
   assert.equal((await call("GET", "/api/admin/stats", null, A2)).players, 3)

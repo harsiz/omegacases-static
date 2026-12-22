@@ -2,6 +2,7 @@
 import { api } from "@/lib/api"
 import { Overview, Players, ItemControls, ProtectionSetting, PaymentSettings } from "@/components/admin-dashboard"
 import { SiteSettings } from "@/components/site-settings"
+import { AgentSetup } from "@/components/agent-setup"
 import { shrinkImage } from "@/lib/api"
 
 import { useEffect, useState, useRef } from "react"
@@ -412,6 +413,7 @@ export default function AdminPage() {
         <div className="max-w-md flex flex-col gap-6">
           <ProtectionSetting />
           <PaymentSettings />
+          <AgentSetup admin />
 
           {/* Payments toggle */}
           <div
